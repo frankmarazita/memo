@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>memo — voice playground</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font: 15px/1.5 system-ui, sans-serif;
+    background: #0f1115; color: #e6e6e6; padding: 2rem;
+    max-width: 820px; margin-inline: auto;
+  }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+  .sub { color: #8b93a1; margin: 0 0 2rem; }
+  section {
+    background: #171a21; border: 1px solid #262b36; border-radius: 12px;
+    padding: 1.25rem 1.5rem; margin-bottom: 1.5rem;
+  }
+  h2 { font-size: 1.05rem; margin: 0 0 1rem; display: flex; align-items: center; gap: .5rem; }
+  label { display: block; font-size: .8rem; color: #8b93a1; margin: .75rem 0 .3rem; }
+  textarea, select, input[type=file] {
+    width: 100%; background: #0f1115; color: #e6e6e6;
+    border: 1px solid #2c313d; border-radius: 8px; padding: .6rem .75rem; font: inherit;
+  }
+  textarea { resize: vertical; min-height: 68px; }
+  .row { display: flex; gap: .75rem; flex-wrap: wrap; align-items: end; }
+  .row > * { flex: 1; min-width: 140px; }
+  button {
+    background: #3d7dff; color: #fff; border: 0; border-radius: 8px;
+    padding: .6rem 1.1rem; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  button:hover { background: #2f6ae6; }
+  button:disabled { background: #33384a; cursor: default; }
+  button.ghost { background: #262b36; }
+  button.rec { background: #e04a5f; }
+  .out {
+    margin-top: 1rem; padding: .75rem 1rem; background: #0f1115;
+    border: 1px solid #2c313d; border-radius: 8px; min-height: 1.5rem;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .muted { color: #8b93a1; }
+  audio { width: 100%; margin-top: 1rem; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #3d7dff; display: inline-block; }
+</style>
+</head>
+<body>
+  <h1>memo <span class="dot"></span></h1>
+  <p class="sub">Local voice playground — text-to-speech (Pocket TTS) &amp; speech-to-text (Parakeet).</p>
+
+  <!-- ================= TTS ================= -->
+  <section>
+    <h2>🔊 Text → Speech</h2>
+    <label for="tts-text">Text</label>
+    <textarea id="tts-text">Hello, this is memo speaking.</textarea>
+    <div class="row">
+      <div style="flex:0 0 180px">
+        <label for="tts-voice">Voice</label>
+        <select id="tts-voice">
+          <option>alba</option><option>cosette</option><option>marius</option>
+          <option>javert</option><option>jean</option><option>anna</option>
+          <option>vera</option><option>fantine</option><option>charles</option><option>paul</option>
+        </select>
+      </div>
+      <div style="flex:0 0 200px">
+        <label for="tts-speed">Speed — <span id="tts-speed-val">1.0</span>×</label>
+        <input type="range" id="tts-speed" min="0.5" max="2" step="0.05" value="1" style="width:100%" />
+      </div>
+      <div style="flex:0 0 auto; display:flex; gap:.5rem">
+        <button id="tts-btn">Speak (HTTP)</button>
+        <button id="tts-stream-btn" class="ghost">Stream (WS)</button>
+      </div>
+    </div>
+    <audio id="tts-audio" controls></audio>
+    <div class="out muted" id="tts-status">Ready.</div>
+  </section>
+
+  <!-- ================= STT ================= -->
+  <section>
+    <h2>🎤 Speech → Text</h2>
+    <div class="row">
+      <div style="flex:0 0 auto; display:flex; gap:.5rem">
+        <button id="rec-btn" class="rec">● Record</button>
+      </div>
+      <div>
+        <label for="stt-file">…or upload an audio file</label>
+        <input type="file" id="stt-file" accept="audio/*" />
+      </div>
+    </div>
+    <div class="out" id="stt-out"><span class="muted">Transcript will appear here.</span></div>
+  </section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+$("tts-speed").oninput = (e) => { $("tts-speed-val").textContent = (+e.target.value).toFixed(2); };
+const speed = () => parseFloat($("tts-speed").value);
+
+// ---------- TTS over HTTP ----------
+$("tts-btn").onclick = async () => {
+  const text = $("tts-text").value.trim();
+  if (!text) return;
+  const btn = $("tts-btn"); btn.disabled = true;
+  $("tts-status").textContent = "Synthesizing…";
+  const t0 = performance.now();
+  try {
+    const res = await fetch("/tts", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text, voice: $("tts-voice").value, speed: speed() }),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const blob = await res.blob();
+    $("tts-audio").src = URL.createObjectURL(blob);
+    $("tts-audio").play();
+    $("tts-status").textContent = `Done in ${((performance.now()-t0)/1000).toFixed(2)}s (${(blob.size/1024|0)} KB).`;
+  } catch (e) {
+    $("tts-status").textContent = "Error: " + e.message;
+  } finally { btn.disabled = false; }
+};
+
+// ---------- TTS over WebSocket (streamed PCM) ----------
+$("tts-stream-btn").onclick = async () => {
+  const text = $("tts-text").value.trim();
+  if (!text) return;
+  const btn = $("tts-stream-btn"); btn.disabled = true;
+  $("tts-status").textContent = "Connecting WS…";
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/tts/stream`);
+  ws.binaryType = "arraybuffer";
+  let ctx, nextTime = 0, sampleRate = 24000, chunks = 0, t0 = performance.now();
+
+  ws.onopen = () => { ws.send(JSON.stringify({ text, voice: $("tts-voice").value, speed: speed() })); };
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === "string") {
+      const msg = JSON.parse(ev.data);
+      if (msg.event === "start") {
+        sampleRate = msg.sample_rate;
+        ctx = new AudioContext({ sampleRate });
+        nextTime = ctx.currentTime + 0.05;
+        $("tts-status").textContent = `Streaming @ ${sampleRate}Hz…`;
+      } else if (msg.event === "end") {
+        $("tts-status").textContent = `Streamed ${chunks} chunks in ${((performance.now()-t0)/1000).toFixed(2)}s.`;
+        ws.close();
+      }
+      return;
+    }
+    // binary: float32 PCM
+    const f32 = new Float32Array(ev.data);
+    if (!ctx || f32.length === 0) return;
+    const buf = ctx.createBuffer(1, f32.length, sampleRate);
+    buf.getChannelData(0).set(f32);
+    const src = ctx.createBufferSource();
+    src.buffer = buf; src.connect(ctx.destination);
+    const start = Math.max(nextTime, ctx.currentTime);
+    src.start(start); nextTime = start + buf.duration; chunks++;
+  };
+  ws.onerror = () => { $("tts-status").textContent = "WS error."; btn.disabled = false; };
+  ws.onclose = () => { btn.disabled = false; };
+};
+
+// ---------- STT: shared upload ----------
+async function transcribe(blob, filename) {
+  $("stt-out").textContent = "Transcribing…";
+  const fd = new FormData();
+  fd.append("file", blob, filename);
+  try {
+    const res = await fetch("/stt", { method: "POST", body: fd });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const { text } = await res.json();
+    $("stt-out").textContent = text || "(empty)";
+  } catch (e) {
+    $("stt-out").textContent = "Error: " + e.message;
+  }
+}
+
+$("stt-file").onchange = (e) => {
+  const f = e.target.files[0];
+  if (f) transcribe(f, f.name);
+};
+
+// ---------- STT: live mic streaming over WebSocket ----------
+let recording = false, mediaStream, audioCtx, processor, source, sttWs, partialTimer;
+$("rec-btn").onclick = async () => {
+  const btn = $("rec-btn");
+  if (!recording) {
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) { $("stt-out").textContent = "Mic denied: " + e.message; return; }
+    audioCtx = new AudioContext();
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    sttWs = new WebSocket(`${proto}://${location.host}/stt/stream`);
+    sttWs.binaryType = "arraybuffer";
+
+    sttWs.onopen = () => {
+      sttWs.send(JSON.stringify({ sample_rate: audioCtx.sampleRate }));
+      source = audioCtx.createMediaStreamSource(mediaStream);
+      processor = audioCtx.createScriptProcessor(4096, 1, 1);
+      processor.onaudioprocess = (e) => {
+        if (sttWs.readyState === WebSocket.OPEN)
+          sttWs.send(new Float32Array(e.inputBuffer.getChannelData(0)).buffer);
+      };
+      source.connect(processor); processor.connect(audioCtx.destination);
+      // Ask for a cumulative partial transcript periodically. Kept modest so
+      // slow (CPU-only) backends don't get a pile-up of re-transcriptions.
+      partialTimer = setInterval(() => {
+        if (sttWs.readyState === WebSocket.OPEN) sttWs.send("partial");
+      }, 3000);
+    };
+    sttWs.onmessage = (ev) => {
+      const { text, final } = JSON.parse(ev.data);
+      $("stt-out").innerHTML = (text || "…") + (final ? "" : ' <span class="muted">▍</span>');
+      if (final) sttWs.close();
+    };
+    sttWs.onerror = () => { $("stt-out").textContent = "WS error."; };
+
+    recording = true; btn.textContent = "■ Stop"; btn.classList.add("ghost");
+    $("stt-out").innerHTML = '<span class="muted">Listening… speak, transcript updates live.</span>';
+  } else {
+    recording = false; btn.textContent = "● Record"; btn.classList.remove("ghost");
+    clearInterval(partialTimer);
+    if (processor) { processor.disconnect(); source.disconnect(); }
+    mediaStream.getTracks().forEach(t => t.stop());
+    if (sttWs && sttWs.readyState === WebSocket.OPEN) sttWs.send("done");
+  }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+"""Speech-to-text via NVIDIA Parakeet TDT 0.6B v3 (NeMo).
+
+Loaded lazily and cached process-wide. Expects an NVIDIA GPU when
+stt_device == "cuda"; falls back cleanly to CPU (much slower).
+"""
+
+from __future__ import annotations
+
+import tempfile
+from functools import lru_cache
+
+import numpy as np
+import soundfile as sf
+
+from app.config import get_settings
+
+
+_DTYPES = {"float32": "float32", "float16": "float16", "bfloat16": "bfloat16"}
+
+
+@lru_cache(maxsize=1)
+def _model():
+    import nemo.collections.asr as nemo_asr
+    import torch
+
+    settings = get_settings()
+    # Load to CPU first, downcast, then move to GPU so peak VRAM stays low.
+    model = nemo_asr.models.ASRModel.from_pretrained(
+        model_name=settings.stt_model, map_location="cpu"
+    )
+    dtype = getattr(torch, _DTYPES[settings.stt_precision])
+    if dtype != torch.float32:
+        model = model.to(dtype)
+    model = model.to(settings.stt_device)
+    model.eval()
+    return model
+
+
+def warmup() -> None:
+    _model()
+
+
+def transcribe_file(path: str) -> str:
+    """Transcribe an audio file already on disk. Returns text."""
+    result = _model().transcribe([path])
+    return _first_text(result)
+
+
+def transcribe_pcm(pcm: np.ndarray, sample_rate: int) -> str:
+    """Transcribe a mono float32 PCM buffer."""
+    with tempfile.NamedTemporaryFile(suffix=".wav") as tmp:
+        sf.write(tmp.name, pcm, sample_rate, subtype="PCM_16")
+        return transcribe_file(tmp.name)
+
+
+def _first_text(result) -> str:
+    # NeMo returns either a list[str] or list[Hypothesis] depending on version.
+    item = result[0] if result else ""
+    return getattr(item, "text", item) or ""

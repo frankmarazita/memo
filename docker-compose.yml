@@ -1,0 +1,26 @@
+services:
+  memo:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      MEMO_STT_DEVICE: cuda
+      MEMO_TTS_DEVICE: cpu
+      MEMO_STT_PRECISION: bfloat16
+      PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True
+    volumes:
+      # Cache downloaded model weights across restarts.
+      - hf-cache:/root/.cache/huggingface
+      # Live-mount source for dev so code edits don't need an image rebuild.
+      - ./app:/app/app
+    command: ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/app"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+volumes:
+  hf-cache:

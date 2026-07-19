@@ -1,0 +1,23 @@
+# Standalone compose for CPU-only hosts. No GPU reservation; STT runs on CPU
+# in float32. Pulls the published multi-arch image (the matching architecture
+# is selected automatically).
+#
+#   docker compose -f docker-compose.cpu.yml up
+#
+# First /stt call downloads the ~2.4GB model into the hf-cache volume (once).
+services:
+  memo:
+    image: ghcr.io/frankmarazita/memo:latest
+    pull_policy: always
+    ports:
+      - "8000:8000"
+    environment:
+      MEMO_STT_DEVICE: cpu
+      MEMO_STT_PRECISION: float32
+      MEMO_TTS_DEVICE: cpu
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    restart: unless-stopped
+
+volumes:
+  hf-cache:

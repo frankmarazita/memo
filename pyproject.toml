@@ -1,0 +1,43 @@
+[project]
+name = "memo"
+version = "0.1.0"
+description = "Self-hosted voice server: speech-to-text (Parakeet) and text-to-speech (Pocket TTS) over HTTP + WebSocket."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "python-multipart>=0.0.18",
+    "numpy>=1.26",
+    "soundfile>=0.13",
+    "pydantic-settings>=2.6",
+    # STT
+    "nemo_toolkit[asr]>=2.0",
+    # TTS
+    "pocket-tts>=0.1",
+    # Pitch-preserving speed control (WSOLA) for TTS output.
+    "audiotsm>=0.1.2",
+]
+
+[tool.uv]
+# nemo-toolkit -> resampy -> numba. The universal lock otherwise floors numba
+# at 0.53.1 (llvmlite 0.36.0), which has no 3.12 wheels and fails to build.
+constraint-dependencies = ["numba>=0.60"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "httpx>=0.28",
+    "pytest>=8.3",
+    "websockets>=13",
+]
+
+[tool.ruff]
+line-length = 100
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
