@@ -44,7 +44,9 @@ def test_transcribe_resamples_to_16k(fake_models):
         async with AsyncTcpClient("127.0.0.1", port) as client:
             await client.write_event(Transcribe(language="en").event())
             await client.write_event(AudioStart(rate=48_000, width=2, channels=1).event())
-            await client.write_event(AudioChunk(rate=48_000, width=2, channels=1, audio=audio).event())
+            await client.write_event(
+                AudioChunk(rate=48_000, width=2, channels=1, audio=audio).event()
+            )
             await client.write_event(AudioStop().event())
             return Transcript.from_event(await client.read_event())
 
@@ -59,7 +61,9 @@ def test_synthesize_streams_audio(fake_models):
     async def run(port):
         events = []
         async with AsyncTcpClient("127.0.0.1", port) as client:
-            await client.write_event(Synthesize(text="hi", voice=SynthesizeVoice(name="marius")).event())
+            await client.write_event(
+                Synthesize(text="hi", voice=SynthesizeVoice(name="marius")).event()
+            )
             while True:
                 event = await client.read_event()
                 events.append(event)

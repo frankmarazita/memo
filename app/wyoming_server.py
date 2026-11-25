@@ -29,8 +29,31 @@ TTS_CHUNK_SAMPLES = 4096
 
 # European languages supported by Parakeet TDT 0.6B v3.
 STT_LANGUAGES = [
-    "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it",
-    "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk",
+    "bg",
+    "cs",
+    "da",
+    "de",
+    "el",
+    "en",
+    "es",
+    "et",
+    "fi",
+    "fr",
+    "hr",
+    "hu",
+    "it",
+    "lt",
+    "lv",
+    "mt",
+    "nl",
+    "pl",
+    "pt",
+    "ro",
+    "ru",
+    "sk",
+    "sl",
+    "sv",
+    "uk",
 ]
 
 
@@ -41,14 +64,18 @@ def build_info() -> Info:
             AsrProgram(
                 name="memo",
                 description="memo speech-to-text",
-                attribution=Attribution(name="NVIDIA Parakeet", url="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"),
+                attribution=Attribution(
+                    name="NVIDIA Parakeet", url="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
+                ),
                 installed=True,
                 version=None,
                 models=[
                     AsrModel(
                         name=settings.stt_model,
                         description="Parakeet TDT 0.6B v3",
-                        attribution=Attribution(name="NVIDIA", url="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"),
+                        attribution=Attribution(
+                            name="NVIDIA", url="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
+                        ),
                         installed=True,
                         version=None,
                         languages=STT_LANGUAGES,
@@ -60,14 +87,18 @@ def build_info() -> Info:
             TtsProgram(
                 name="memo",
                 description="memo text-to-speech",
-                attribution=Attribution(name="Kyutai Pocket TTS", url="https://github.com/kyutai-labs/pocket-tts"),
+                attribution=Attribution(
+                    name="Kyutai Pocket TTS", url="https://github.com/kyutai-labs/pocket-tts"
+                ),
                 installed=True,
                 version=None,
                 voices=[
                     TtsVoice(
                         name=name,
                         description=name,
-                        attribution=Attribution(name="Kyutai", url="https://github.com/kyutai-labs/pocket-tts"),
+                        attribution=Attribution(
+                            name="Kyutai", url="https://github.com/kyutai-labs/pocket-tts"
+                        ),
                         installed=True,
                         version=None,
                         languages=["en"],
@@ -109,7 +140,9 @@ class MemoEventHandler(AsyncEventHandler):
 
         if Synthesize.is_type(event.type):
             request = Synthesize.from_event(event)
-            voice = request.voice.name if request.voice and request.voice.name in tts.voices() else None
+            voice = (
+                request.voice.name if request.voice and request.voice.name in tts.voices() else None
+            )
             pcm = await asyncio.to_thread(tts.synthesize_pcm, request.text, voice)
             await self._write_audio(audio.to_int16(pcm).tobytes(), tts.sample_rate())
             return True

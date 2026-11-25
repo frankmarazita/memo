@@ -25,7 +25,17 @@ router = APIRouter(prefix="/v1", tags=["openai"])
 
 TTS_MODEL_ID = "pocket-tts"
 OPENAI_VOICES = {
-    "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse",
+    "alloy",
+    "ash",
+    "ballad",
+    "coral",
+    "echo",
+    "fable",
+    "nova",
+    "onyx",
+    "sage",
+    "shimmer",
+    "verse",
 }
 TRANSCRIPTION_FORMATS = {"json", "text", "verbose_json"}
 
@@ -33,7 +43,14 @@ TRANSCRIPTION_FORMATS = {"json", "text", "verbose_json"}
 def _error(message: str, param: str | None = None, status: int = 400) -> JSONResponse:
     return JSONResponse(
         status_code=status,
-        content={"error": {"message": message, "type": "invalid_request_error", "param": param, "code": None}},
+        content={
+            "error": {
+                "message": message,
+                "type": "invalid_request_error",
+                "param": param,
+                "code": None,
+            }
+        },
     )
 
 
@@ -72,7 +89,13 @@ async def transcriptions(
     if response_format == "text":
         return PlainTextResponse(text)
     if response_format == "verbose_json":
-        return {"task": "transcribe", "language": language, "duration": duration, "text": text, "segments": []}
+        return {
+            "task": "transcribe",
+            "language": language,
+            "duration": duration,
+            "text": text,
+            "segments": [],
+        }
     return {"text": text}
 
 
@@ -97,4 +120,7 @@ def speech(req: SpeechRequest) -> Response:
 
     pcm = tts.synthesize_pcm(req.input, voice=voice, speed=req.speed)
     spec = audio.FORMATS[req.response_format]
-    return Response(content=audio.encode(pcm, tts.sample_rate(), req.response_format), media_type=spec.media_type)
+    return Response(
+        content=audio.encode(pcm, tts.sample_rate(), req.response_format),
+        media_type=spec.media_type,
+    )

@@ -63,10 +63,18 @@ def test_transcriptions_rejects_undecodable_audio(client):
 
 @pytest.mark.parametrize(
     ("fmt", "media_type", "sf_format"),
-    [("mp3", "audio/mpeg", "MP3"), ("opus", "audio/ogg", "OGG"), ("flac", "audio/flac", "FLAC"), ("wav", "audio/wav", "WAV")],
+    [
+        ("mp3", "audio/mpeg", "MP3"),
+        ("opus", "audio/ogg", "OGG"),
+        ("flac", "audio/flac", "FLAC"),
+        ("wav", "audio/wav", "WAV"),
+    ],
 )
 def test_speech_formats(client, fmt, media_type, sf_format):
-    r = client.post("/v1/audio/speech", json={"model": "tts-1", "input": "hi", "voice": "alloy", "response_format": fmt})
+    r = client.post(
+        "/v1/audio/speech",
+        json={"model": "tts-1", "input": "hi", "voice": "alloy", "response_format": fmt},
+    )
     assert r.status_code == 200
     assert r.headers["content-type"] == media_type
     assert sf.info(io.BytesIO(r.content)).format == sf_format
