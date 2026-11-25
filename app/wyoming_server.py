@@ -158,7 +158,13 @@ class MemoEventHandler(AsyncEventHandler):
         await self.write_event(AudioStop().event())
 
 
-async def serve(host: str, port: int) -> None:
+async def start(host: str, port: int) -> AsyncServer:
+    """Start serving without blocking.
+
+    Uses start() rather than run(): run() installs its own SIGTERM handler on
+    the event loop, replacing uvicorn's, so the process would ignore SIGTERM.
+    """
     server = AsyncServer.from_uri(f"tcp://{host}:{port}")
+    await server.start(partial(MemoEventHandler, build_info()))
     log.info("Wyoming server listening on %s:%s", host, port)
-    await server.run(partial(MemoEventHandler, build_info()))
+    return server

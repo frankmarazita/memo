@@ -1,4 +1,5 @@
 import asyncio
+import signal
 import socket
 
 import numpy as np
@@ -19,12 +20,22 @@ def _free_port() -> int:
 
 async def _with_server(fn):
     port = _free_port()
-    task = asyncio.create_task(wyoming_server.serve("127.0.0.1", port))
-    await asyncio.sleep(0.2)
+    server = await wyoming_server.start("127.0.0.1", port)
     try:
         return await fn(port)
     finally:
-        task.cancel()
+        await server.stop()
+
+
+def test_start_leaves_sigterm_to_uvicorn():
+    async def run():
+        server = await wyoming_server.start("127.0.0.1", _free_port())
+        try:
+            return asyncio.get_running_loop().remove_signal_handler(signal.SIGTERM)
+        finally:
+            await server.stop()
+
+    assert asyncio.run(run()) is False
 
 
 def test_describe_advertises_stt_and_tts():

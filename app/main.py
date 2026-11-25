@@ -1,5 +1,3 @@
-import asyncio
-import contextlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -20,16 +18,12 @@ async def lifespan(app: FastAPI):
         stt_service.warmup()
         tts_service.warmup()
 
-    wyoming_task = None
+    wyoming = None
     if settings.wyoming_port:
-        wyoming_task = asyncio.create_task(
-            wyoming_server.serve(settings.wyoming_host, settings.wyoming_port)
-        )
+        wyoming = await wyoming_server.start(settings.wyoming_host, settings.wyoming_port)
     yield
-    if wyoming_task:
-        wyoming_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await wyoming_task
+    if wyoming:
+        await wyoming.stop()
 
 
 app = FastAPI(title="memo", version="0.1.0", lifespan=lifespan)
