@@ -20,27 +20,24 @@ jobs:
         id: sha
         run: echo "short=$(echo ${{ github.sha }} | cut -c1-7)" >> $GITHUB_OUTPUT
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
-      # Multi-arch: amd64 and arm64, so the image runs natively on both.
-      # buildx pushes both plus a manifest list in one step.
       - name: Build and push
         run: |
           IMAGE=ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}
           docker buildx build . --file Dockerfile \
-            --platform linux/amd64,linux/arm64 \
+            --platform linux/amd64 \
+            --provenance=false --sbom=false \
             --tag $IMAGE:latest \
             --tag $IMAGE:${{ steps.sha.outputs.short }} \
             --push
 
-      # NOTE: the usual `delete-package-versions` cleanup is intentionally
-      # omitted here. With multi-arch, per-arch manifests are stored untagged
-      # (referenced only by the tag's manifest list), so pruning untagged
-      # versions corrupts :latest. Retention needs a manifest-aware approach.
+      - uses: actions/delete-package-versions@v5
+        with:
+          package-name: "${{ github.event.repository.name }}"
+          package-type: "container"
+          delete-only-untagged-versions: "true"

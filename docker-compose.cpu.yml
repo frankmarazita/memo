@@ -1,6 +1,5 @@
 # Standalone compose for CPU-only hosts. No GPU reservation; STT runs on CPU
-# in float32. Pulls the published multi-arch image (the matching architecture
-# is selected automatically).
+# in float32. Pulls the published image (linux/amd64 only).
 #
 #   docker compose -f docker-compose.cpu.yml up
 #
