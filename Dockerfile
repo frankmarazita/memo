@@ -29,5 +29,5 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Run the venv directly so container start doesn't re-sync / pull dev deps.
 ENV PATH="/app/.venv/bin:$PATH"
 
-EXPOSE 8000
+EXPOSE 8000 10300
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

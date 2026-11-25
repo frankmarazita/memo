@@ -3,6 +3,7 @@ services:
     build: .
     ports:
       - "8000:8000"
+      - "10300:10300"
     environment:
       MEMO_STT_DEVICE: cuda
       MEMO_TTS_DEVICE: cpu

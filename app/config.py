@@ -23,6 +23,10 @@ class Settings(BaseSettings):
 
     sample_rate: int = 24000
 
+    # Wyoming protocol server (Home Assistant Assist). Port 0 disables it.
+    wyoming_host: str = "0.0.0.0"
+    wyoming_port: int = 10300
+
 
 @lru_cache
 def get_settings() -> Settings:

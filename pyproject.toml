@@ -17,6 +17,8 @@ dependencies = [
     "pocket-tts>=0.1",
     # Pitch-preserving speed control (WSOLA) for TTS output.
     "audiotsm>=0.1.2",
+    # Home Assistant Assist (Wyoming protocol).
+    "wyoming>=1.7",
 ]
 
 [tool.uv]

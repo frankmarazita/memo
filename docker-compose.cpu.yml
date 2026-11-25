@@ -10,6 +10,7 @@ services:
     pull_policy: always
     ports:
       - "8000:8000"
+      - "10300:10300"
     environment:
       MEMO_STT_DEVICE: cpu
       MEMO_STT_PRECISION: float32

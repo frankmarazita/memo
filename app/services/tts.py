@@ -100,11 +100,22 @@ def synthesize_stream(
         yield _speed_adjust(audio, speed)
 
 
-def synthesize_wav(text: str, voice: str | None = None, speed: float = 1.0) -> bytes:
-    """Synthesize the full clip and return WAV bytes."""
+def synthesize_pcm(text: str, voice: str | None = None, speed: float = 1.0) -> np.ndarray:
+    """Synthesize the full clip and return mono float32 PCM at sample_rate()."""
     chunks = list(_generate(text, voice))
     audio = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
-    audio = _speed_adjust(audio, _clamp_speed(speed))
+    return _speed_adjust(audio, _clamp_speed(speed))
+
+
+def synthesize_wav(text: str, voice: str | None = None, speed: float = 1.0) -> bytes:
+    """Synthesize the full clip and return WAV bytes."""
     buf = io.BytesIO()
-    sf.write(buf, audio, sample_rate(), format="WAV", subtype="PCM_16")
+    sf.write(buf, synthesize_pcm(text, voice, speed), sample_rate(), format="WAV", subtype="PCM_16")
     return buf.getvalue()
+
+
+def voices() -> list[str]:
+    """Names of the built-in Pocket TTS voices."""
+    from pocket_tts.utils.utils import _ORIGINS_OF_PREDEFINED_VOICES
+
+    return sorted(_ORIGINS_OF_PREDEFINED_VOICES)
