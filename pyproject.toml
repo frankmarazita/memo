@@ -15,11 +15,22 @@ dependencies = [
     "huggingface-hub>=0.26",
     # TTS
     "pocket-tts>=0.1",
+    # Pocket TTS's backend. Listed directly so the source below applies.
+    "torch>=2.4",
     # Pitch-preserving speed control (WSOLA) for TTS output.
     "audiotsm>=0.1.2",
     # Home Assistant Assist (Wyoming protocol).
     "wyoming>=1.7",
 ]
+
+[tool.uv.sources]
+# TTS runs on CPU, so skip the multi-GB CUDA build PyPI ships for Linux.
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [dependency-groups]
 dev = [

@@ -1,6 +1,6 @@
-# Slim Python base. The NVIDIA driver is injected at runtime by
-# nvidia-container-toolkit, and PyTorch ships its own CUDA userspace libs,
-# so we don't need (or use) the multi-GB CUDA base image.
+# Slim Python base, no CUDA image needed: TTS uses CPU-only torch, and the STT
+# engine downloads its own CUDA build on first start (the NVIDIA driver is
+# injected at runtime by nvidia-container-toolkit).
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \

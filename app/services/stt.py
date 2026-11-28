@@ -136,8 +136,7 @@ def _download(url: str, dest: Path, sha256: str) -> None:
         raise RuntimeError(f"checksum mismatch for {url}")
 
 
-def _runtime_dir() -> Path:
-    flavour = _runtime_flavour()
+def _runtime_dir(flavour: str) -> Path:
     name = f"nemo-speech-{RUNTIME_VERSION}-{flavour}"
     root = Path(get_settings().stt_runtime_dir).expanduser()
     target = root / name
@@ -190,12 +189,13 @@ def _bind(lib: ctypes.CDLL) -> None:
 class _Engine:
     def __init__(self) -> None:
         settings = get_settings()
-        runtime = _runtime_dir()
+        flavour = _runtime_flavour()
+        runtime = _runtime_dir(flavour)
         suffix = "dylib" if platform.system() == "Darwin" else "so"
         self.lib = ctypes.CDLL(str(runtime / "lib" / f"libnemo_speech_asr_c.{suffix}"))
         _bind(self.lib)
         self._model_path = _model_path().encode()
-        backend = _sized(_Backend, gpu=-1 if settings.stt_device == "cpu" else 0)
+        backend = _sized(_Backend, gpu=-1 if flavour.endswith("-cpu") else 0)
         model = _sized(_Model, path=self._model_path, name=None)
         streaming = _sized(
             _Streaming,
