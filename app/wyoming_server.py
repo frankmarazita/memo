@@ -34,61 +34,29 @@ from app.streaming import iterate_in_thread
 
 log = logging.getLogger(__name__)
 
-STT_RATE = 16_000
+STT_RATE = stt.STT_RATE
 TTS_CHUNK_SAMPLES = 4096
-
-# European languages supported by Parakeet TDT 0.6B v3.
-STT_LANGUAGES = [
-    "bg",
-    "cs",
-    "da",
-    "de",
-    "el",
-    "en",
-    "es",
-    "et",
-    "fi",
-    "fr",
-    "hr",
-    "hu",
-    "it",
-    "lt",
-    "lv",
-    "mt",
-    "nl",
-    "pl",
-    "pt",
-    "ro",
-    "ru",
-    "sk",
-    "sl",
-    "sv",
-    "uk",
-]
 
 
 def build_info() -> Info:
     settings = get_settings()
+    model_url = f"https://huggingface.co/{settings.stt_model}"
     return Info(
         asr=[
             AsrProgram(
                 name="memo",
                 description="memo speech-to-text",
-                attribution=Attribution(
-                    name="NVIDIA Parakeet", url="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
-                ),
+                attribution=Attribution(name="NVIDIA NeMo", url=model_url),
                 installed=True,
                 version=None,
                 models=[
                     AsrModel(
                         name=settings.stt_model,
-                        description="Parakeet TDT 0.6B v3",
-                        attribution=Attribution(
-                            name="NVIDIA", url="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
-                        ),
+                        description=settings.stt_model.rsplit("/", 1)[-1],
+                        attribution=Attribution(name="NVIDIA", url=model_url),
                         installed=True,
                         version=None,
-                        languages=STT_LANGUAGES,
+                        languages=list(settings.stt_languages),
                     )
                 ],
             )
@@ -124,6 +92,10 @@ def build_info() -> Info:
 _SENTENCE_END = re.compile(r"[.!?…]+[\"'”’)\]]*\s+|\n+")
 
 
+def _pcm16_to_float(data: bytes) -> np.ndarray:
+    return np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768.0
+
+
 class SentenceBuffer:
     """Accumulates streamed text and releases it a sentence at a time.
 
@@ -155,6 +127,8 @@ class MemoEventHandler(AsyncEventHandler):
         self.info = info
         self.converter = AudioChunkConverter(rate=STT_RATE, width=2, channels=1)
         self.audio = bytearray()
+        self._live: stt.LiveTranscriber | None = None
+        self._live_checked = False
         self._audio_rate: int | None = None
         self._stream: SentenceBuffer | None = None
         self._stream_voice: str | None = None
@@ -166,17 +140,30 @@ class MemoEventHandler(AsyncEventHandler):
 
         if Transcribe.is_type(event.type) or AudioStart.is_type(event.type):
             self.audio.clear()
+            self._live, self._live_checked = None, False
             return True
 
         if AudioChunk.is_type(event.type):
             chunk = self.converter.convert(AudioChunk.from_event(event))
-            self.audio.extend(chunk.audio)
+            if not self._live_checked:
+                self._live = await asyncio.to_thread(stt.live_transcriber)
+                self._live_checked = True
+            if self._live is not None:
+                await asyncio.to_thread(self._live.feed, _pcm16_to_float(chunk.audio))
+            else:
+                self.audio.extend(chunk.audio)
             return True
 
         if AudioStop.is_type(event.type):
-            pcm = np.frombuffer(bytes(self.audio), dtype="<i2").astype(np.float32) / 32768.0
+            if self._live is not None:
+                text = await asyncio.to_thread(self._live.finish)
+            else:
+                pcm = _pcm16_to_float(bytes(self.audio))
+                text = (
+                    await asyncio.to_thread(stt.transcribe_pcm, pcm, STT_RATE) if pcm.size else ""
+                )
             self.audio.clear()
-            text = await asyncio.to_thread(stt.transcribe_pcm, pcm, STT_RATE) if pcm.size else ""
+            self._live, self._live_checked = None, False
             await self.write_event(Transcript(text=text).event())
             return False
 

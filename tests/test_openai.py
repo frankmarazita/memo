@@ -15,7 +15,7 @@ def client():
 
 def test_models(client):
     ids = [m["id"] for m in client.get("/v1/models").json()["data"]]
-    assert ids == ["parakeet-tdt-0.6b-v3", "pocket-tts"]
+    assert ids == ["nemotron-speech-streaming-en-0.6b", "pocket-tts"]
 
 
 @pytest.mark.parametrize("fmt", ["json", "verbose_json"])

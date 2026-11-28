@@ -16,7 +16,26 @@ FAKE_RATE = 24_000
 
 @pytest.fixture(autouse=True)
 def fake_models(monkeypatch):
-    calls: dict[str, list] = {"transcribe_pcm": [], "synthesize_pcm": [], "synthesize_stream": []}
+    calls: dict[str, list] = {
+        "transcribe_pcm": [],
+        "synthesize_pcm": [],
+        "synthesize_stream": [],
+        "live": [],
+    }
+
+    class FakeLive:
+        def __init__(self):
+            self.samples = 0
+            self.finished = False
+            calls["live"].append(self)
+
+        def feed(self, pcm):
+            self.samples += pcm.size
+            return "hello" if self.samples >= 1600 else ""
+
+        def finish(self):
+            self.finished = True
+            return "hello world"
 
     def transcribe_pcm(pcm, sample_rate):
         calls["transcribe_pcm"].append((pcm, sample_rate))
@@ -35,6 +54,7 @@ def fake_models(monkeypatch):
         yield from np.array_split(tone(), 2)
 
     monkeypatch.setattr(stt, "transcribe_file", lambda path: "hello world")
+    monkeypatch.setattr(stt, "live_transcriber", FakeLive)
     monkeypatch.setattr(stt, "transcribe_pcm", transcribe_pcm)
     monkeypatch.setattr(tts, "synthesize_pcm", synthesize_pcm)
     monkeypatch.setattr(tts, "synthesize_stream", synthesize_stream)

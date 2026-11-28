@@ -13,7 +13,13 @@ class Settings(BaseSettings):
     stt_device: str = "cuda"  # "cuda" | "cpu"
     tts_device: str = "cpu"
 
-    stt_model: str = "nvidia/parakeet-tdt-0.6b-v3"
+    stt_model: str = "nvidia/nemotron-speech-streaming-en-0.6b"
+    # Cache-aware streaming models: [left, right] attention context in 80ms frames.
+    # Right context sets the chunk size and latency: 0 -> 80ms, 1 -> 160ms,
+    # 6 -> 560ms, 13 -> 1.12s. Ignored for non-streaming models.
+    stt_att_context_size: tuple[int, int] = (70, 13)
+    # Languages advertised to Wyoming clients.
+    stt_languages: list[str] = ["en"]
     # Precision for STT weights on GPU. bf16 ~halves VRAM (~1.2GB) vs fp32,
     # which matters on cards with limited VRAM.
     stt_precision: str = "bfloat16"  # float32 | float16 | bfloat16

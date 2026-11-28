@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from app import audio
 from app.config import get_settings
@@ -107,3 +108,42 @@ def test_health_reports_model_state(client):
     body = client.get("/health").json()
     assert body["status"] == "ok"
     assert body["models"] == {"stt": False, "tts": False}
+
+
+def _pcm16(samples: int) -> bytes:
+    return np.zeros(samples, dtype="<i2").tobytes()
+
+
+def test_stt_live_pushes_partials_then_final(client, fake_models):
+    with client.websocket_connect("/stt/live") as ws:
+        ws.send_bytes(_pcm16(800))
+        ws.send_bytes(_pcm16(800))
+        assert ws.receive_json() == {"type": "partial", "text": "hello"}
+        ws.send_bytes(_pcm16(800))
+        ws.send_text("done")
+        assert ws.receive_json() == {"type": "final", "text": "hello world"}
+    [live] = fake_models["live"]
+    assert live.samples == 2400 and live.finished
+
+
+def test_stt_live_rejects_odd_frames(client):
+    with client.websocket_connect("/stt/live") as ws:
+        ws.send_bytes(b"\x00")
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+    assert exc.value.code == 1003
+
+
+def test_stt_live_caps_length(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "stt_stream_max_seconds", 0.1)
+    with client.websocket_connect("/stt/live") as ws:
+        ws.send_bytes(_pcm16(1601))
+        assert ws.receive_json() == {"type": "error", "message": "stream too long"}
+
+
+def test_stt_live_reports_unsupported_model(client, monkeypatch):
+    from app.services import stt
+
+    monkeypatch.setattr(stt, "live_transcriber", lambda: None)
+    with client.websocket_connect("/stt/live") as ws:
+        assert ws.receive_json()["type"] == "error"

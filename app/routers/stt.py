@@ -1,4 +1,4 @@
-"""Speech-to-text endpoints: batch file upload + streaming WebSocket."""
+"""Speech-to-text endpoints: batch file upload and streaming WebSockets."""
 
 from __future__ import annotations
 
@@ -104,5 +104,55 @@ async def transcribe_stream(ws: WebSocket) -> None:
                     await ws.send_json({"text": last_text, "final": text == "done"})
                     if text == "done":
                         break
+    except WebSocketDisconnect:
+        pass
+
+
+@router.websocket("/live")
+async def transcribe_live(ws: WebSocket) -> None:
+    """Live transcription with a cache-aware streaming model.
+
+    Protocol:
+      - Binary frames: mono PCM16 little-endian at 16 kHz.
+      - Server sends ``{"type": "partial", "text": ...}`` whenever the
+        transcript changes. Every word before the last is final; the last
+        word may still grow (e.g. "feel" -> "feeling.").
+      - Text ``"done"``: the server flushes the remaining audio, sends
+        ``{"type": "final", "text": ...}`` and closes.
+      - ``{"type": "error", "message": ...}`` precedes an abnormal close.
+    """
+    settings = get_settings()
+    max_samples = settings.stt_stream_max_seconds * stt.STT_RATE
+    await ws.accept()
+    try:
+        transcriber = await asyncio.to_thread(stt.live_transcriber)
+        if transcriber is None:
+            await ws.send_json({"type": "error", "message": "model doesn't support live"})
+            await ws.close(code=1011)
+            return
+        samples, sent = 0, ""
+        while True:
+            msg = await ws.receive()
+            if msg["type"] == "websocket.disconnect":
+                return
+            if (data := msg.get("bytes")) is not None:
+                if len(data) % 2:
+                    await ws.close(code=1003, reason="frames must be PCM16")
+                    return
+                samples += len(data) // 2
+                if samples > max_samples:
+                    await ws.send_json({"type": "error", "message": "stream too long"})
+                    await ws.close(code=1009)
+                    return
+                pcm = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768.0
+                text = await asyncio.to_thread(transcriber.feed, pcm)
+                if text != sent:
+                    await ws.send_json({"type": "partial", "text": text})
+                    sent = text
+            elif msg.get("text") == "done":
+                text = await asyncio.to_thread(transcriber.finish)
+                await ws.send_json({"type": "final", "text": text})
+                await ws.close()
+                return
     except WebSocketDisconnect:
         pass
