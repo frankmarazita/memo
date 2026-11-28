@@ -3,7 +3,7 @@
 A self-hosted voice server. Two independent capabilities exposed over the network:
 
 - **Speech-to-text** — transcribe audio to text, including live as it's spoken (NVIDIA Nemotron
-  Speech Streaming 0.6B).
+  Speech Streaming 0.6B on NeMo-Speech.cpp).
 - **Text-to-speech** — synthesize audio from text (Kyutai Pocket TTS).
 
 STT and TTS are deliberately separate flows so each can be used on its own, and a
@@ -35,7 +35,8 @@ memo also speaks two common protocols so existing clients work without custom co
 
 ## Running
 
-Requires an NVIDIA GPU for real-time STT. TTS runs on CPU.
+STT runs on the GPU (Metal on Apple Silicon, CUDA on Linux) or CPU; its engine and model download on
+first start. TTS runs on CPU.
 
 ```sh
 # Local (dev)
@@ -46,7 +47,7 @@ uv run uvicorn app.main:app --reload
 docker compose up --build
 ```
 
-Configuration is via `MEMO_*` environment variables — e.g. `MEMO_STT_DEVICE=cuda`,
-`MEMO_TTS_DEVICE=cpu`. Models load in the background at startup; `/health` reports whether each
+Configuration is via `MEMO_*` environment variables — e.g. `MEMO_STT_DEVICE=cpu` to keep STT off
+the GPU, `MEMO_TTS_DEVICE=cpu`. Models load in the background at startup; `/health` reports whether each
 is ready. Set `MEMO_LAZY_LOAD=true` to load them on first request instead. The Wyoming server
 listens on `MEMO_WYOMING_HOST`/`MEMO_WYOMING_PORT` (default `0.0.0.0:10300`; set the port to `0` to disable it).

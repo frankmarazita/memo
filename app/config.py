@@ -9,20 +9,20 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
 
-    # Device per model so we can run STT on GPU and TTS on CPU.
-    stt_device: str = "cuda"  # "cuda" | "cpu"
+    # STT runs on the GPU (Metal on Apple Silicon, CUDA on Linux) unless "cpu".
+    stt_device: str = "gpu"  # "gpu" | "cpu"
     tts_device: str = "cpu"
 
+    # Hugging Face repo and GGUF file for the speech engine.
     stt_model: str = "nvidia/nemotron-speech-streaming-en-0.6b"
-    # Cache-aware streaming models: [left, right] attention context in 80ms frames.
-    # Right context sets the chunk size and latency: 0 -> 80ms, 1 -> 160ms,
-    # 6 -> 560ms, 13 -> 1.12s. Ignored for non-streaming models.
-    stt_att_context_size: tuple[int, int] = (70, 13)
+    stt_model_file: str = "nemotron-speech-streaming-en-0.6b.q8_0.gguf"
+    # Streaming look-ahead in 80ms frames; sets chunk size and latency:
+    # 0 -> 80ms, 1 -> 160ms, 6 -> 560ms, 13 -> 1.12s.
+    stt_right_context: int = 1
+    # Where the speech engine runtime is downloaded.
+    stt_runtime_dir: str = "~/.cache/memo"
     # Languages advertised to Wyoming clients.
     stt_languages: list[str] = ["en"]
-    # Precision for STT weights on GPU. bf16 ~halves VRAM (~1.2GB) vs fp32,
-    # which matters on cards with limited VRAM.
-    stt_precision: str = "bfloat16"  # float32 | float16 | bfloat16
 
     # False: load models in the background at startup so the first request
     # doesn't pay the load cost. True: load on first request.

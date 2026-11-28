@@ -139,11 +139,3 @@ def test_stt_live_caps_length(client, monkeypatch):
     with client.websocket_connect("/stt/live") as ws:
         ws.send_bytes(_pcm16(1601))
         assert ws.receive_json() == {"type": "error", "message": "stream too long"}
-
-
-def test_stt_live_reports_unsupported_model(client, monkeypatch):
-    from app.services import stt
-
-    monkeypatch.setattr(stt, "live_transcriber", lambda: None)
-    with client.websocket_connect("/stt/live") as ws:
-        assert ws.receive_json()["type"] == "error"

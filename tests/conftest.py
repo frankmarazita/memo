@@ -53,7 +53,6 @@ def fake_models(monkeypatch):
         calls["synthesize_stream"].append((text, voice, speed))
         yield from np.array_split(tone(), 2)
 
-    monkeypatch.setattr(stt, "transcribe_file", lambda path: "hello world")
     monkeypatch.setattr(stt, "live_transcriber", FakeLive)
     monkeypatch.setattr(stt, "transcribe_pcm", transcribe_pcm)
     monkeypatch.setattr(tts, "synthesize_pcm", synthesize_pcm)

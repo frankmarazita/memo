@@ -1,7 +1,7 @@
 [project]
 name = "memo"
 version = "0.1.0"
-description = "Self-hosted voice server: speech-to-text (Parakeet) and text-to-speech (Pocket TTS) over HTTP + WebSocket."
+description = "Self-hosted voice server: live speech-to-text (NeMo-Speech.cpp) and text-to-speech (Pocket TTS) over HTTP, WebSocket and Wyoming."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -11,8 +11,8 @@ dependencies = [
     "numpy>=1.26",
     "soundfile>=0.13",
     "pydantic-settings>=2.6",
-    # STT
-    "nemo_toolkit[asr]>=2.0",
+    # STT: the speech engine runtime and model are fetched at startup.
+    "huggingface-hub>=0.26",
     # TTS
     "pocket-tts>=0.1",
     # Pitch-preserving speed control (WSOLA) for TTS output.
@@ -20,11 +20,6 @@ dependencies = [
     # Home Assistant Assist (Wyoming protocol).
     "wyoming>=1.7",
 ]
-
-[tool.uv]
-# nemo-toolkit -> resampy -> numba. The universal lock otherwise floors numba
-# at 0.53.1 (llvmlite 0.36.0), which has no 3.12 wheels and fails to build.
-constraint-dependencies = ["numba>=0.60"]
 
 [dependency-groups]
 dev = [

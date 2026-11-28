@@ -126,9 +126,7 @@ class MemoEventHandler(AsyncEventHandler):
         super().__init__(*args, **kwargs)
         self.info = info
         self.converter = AudioChunkConverter(rate=STT_RATE, width=2, channels=1)
-        self.audio = bytearray()
         self._live: stt.LiveTranscriber | None = None
-        self._live_checked = False
         self._audio_rate: int | None = None
         self._stream: SentenceBuffer | None = None
         self._stream_voice: str | None = None
@@ -139,31 +137,19 @@ class MemoEventHandler(AsyncEventHandler):
             return True
 
         if Transcribe.is_type(event.type) or AudioStart.is_type(event.type):
-            self.audio.clear()
-            self._live, self._live_checked = None, False
+            self._reset_live()
             return True
 
         if AudioChunk.is_type(event.type):
             chunk = self.converter.convert(AudioChunk.from_event(event))
-            if not self._live_checked:
+            if self._live is None:
                 self._live = await asyncio.to_thread(stt.live_transcriber)
-                self._live_checked = True
-            if self._live is not None:
-                await asyncio.to_thread(self._live.feed, _pcm16_to_float(chunk.audio))
-            else:
-                self.audio.extend(chunk.audio)
+            await asyncio.to_thread(self._live.feed, _pcm16_to_float(chunk.audio))
             return True
 
         if AudioStop.is_type(event.type):
-            if self._live is not None:
-                text = await asyncio.to_thread(self._live.finish)
-            else:
-                pcm = _pcm16_to_float(bytes(self.audio))
-                text = (
-                    await asyncio.to_thread(stt.transcribe_pcm, pcm, STT_RATE) if pcm.size else ""
-                )
-            self.audio.clear()
-            self._live, self._live_checked = None, False
+            text = await asyncio.to_thread(self._live.finish) if self._live else ""
+            self._live = None
             await self.write_event(Transcript(text=text).event())
             return False
 
@@ -196,6 +182,11 @@ class MemoEventHandler(AsyncEventHandler):
             return True
 
         return True
+
+    def _reset_live(self) -> None:
+        if self._live is not None:
+            self._live.close()
+        self._live = None
 
     @staticmethod
     def _voice(voice: SynthesizeVoice | None) -> str | None:

@@ -77,26 +77,6 @@ def test_transcribe_resamples_to_16k(fake_models):
     assert abs(live.samples - 16_000) <= 1
 
 
-def test_transcribe_falls_back_to_buffered_without_live(fake_models, monkeypatch):
-    from app.services import stt
-
-    monkeypatch.setattr(stt, "live_transcriber", lambda: None)
-
-    async def run(port):
-        audio = np.zeros(16_000, dtype="<i2").tobytes()
-        async with AsyncTcpClient("127.0.0.1", port) as client:
-            await client.write_event(AudioStart(rate=16_000, width=2, channels=1).event())
-            await client.write_event(
-                AudioChunk(rate=16_000, width=2, channels=1, audio=audio).event()
-            )
-            await client.write_event(AudioStop().event())
-            return Transcript.from_event(await client.read_event())
-
-    assert asyncio.run(_with_server(run)).text == "hello world"
-    pcm, rate = fake_models["transcribe_pcm"][0]
-    assert (pcm.size, rate) == (16_000, 16_000)
-
-
 def test_synthesize_streams_audio(fake_models):
     async def run(port):
         events = []

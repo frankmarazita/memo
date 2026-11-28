@@ -110,13 +110,12 @@ async def transcribe_stream(ws: WebSocket) -> None:
 
 @router.websocket("/live")
 async def transcribe_live(ws: WebSocket) -> None:
-    """Live transcription with a cache-aware streaming model.
+    """Live transcription.
 
     Protocol:
       - Binary frames: mono PCM16 little-endian at 16 kHz.
       - Server sends ``{"type": "partial", "text": ...}`` whenever the
-        transcript changes. Every word before the last is final; the last
-        word may still grow (e.g. "feel" -> "feeling.").
+        transcript grows. It's append-only: each partial extends the last.
       - Text ``"done"``: the server flushes the remaining audio, sends
         ``{"type": "final", "text": ...}`` and closes.
       - ``{"type": "error", "message": ...}`` precedes an abnormal close.
@@ -126,10 +125,6 @@ async def transcribe_live(ws: WebSocket) -> None:
     await ws.accept()
     try:
         transcriber = await asyncio.to_thread(stt.live_transcriber)
-        if transcriber is None:
-            await ws.send_json({"type": "error", "message": "model doesn't support live"})
-            await ws.close(code=1011)
-            return
         samples, sent = 0, ""
         while True:
             msg = await ws.receive()
