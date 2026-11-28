@@ -1,33 +1,18 @@
-# Slim Python base, no CUDA image needed: TTS uses CPU-only torch, and the STT
-# engine downloads its own CUDA build on first start (the NVIDIA driver is
-# injected at runtime by nvidia-container-toolkit).
-FROM python:3.12-slim
+# Build the memo binary, then ship it alone on a slim base. The speech engine
+# runtime and models download on first start (cache them in volumes); the
+# runtime's model downloader needs curl.
+FROM rust:1-bookworm AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p memo && cp target/release/memo /usr/local/bin/memo
 
-ENV PYTHONUNBUFFERED=1 \
-    UV_LINK_MODE=copy \
-    UV_COMPILE_BYTECODE=1 \
-    MEMO_STT_DEVICE=gpu \
-    MEMO_TTS_DEVICE=cpu
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libsndfile1 libgomp1 ffmpeg ca-certificates \
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libssl3 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
-
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
-
-WORKDIR /app
-
-# Cache mount keeps the uv cache OUT of the image layer (was ~5.8GB of bloat).
-COPY pyproject.toml README.md uv.lock ./
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --no-dev --no-install-project --locked
-
-COPY app ./app
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --no-dev --locked
-
-# Run the venv directly so container start doesn't re-sync / pull dev deps.
-ENV PATH="/app/.venv/bin:$PATH"
-
+COPY --from=build /usr/local/bin/memo /usr/local/bin/memo
+ENV MEMO_STT_DEVICE=gpu
 EXPOSE 8000 10300
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["memo"]

@@ -1,0 +1,143 @@
+mod config;
+
+use std::sync::Arc;
+
+use anyhow::{Context, Result};
+use config::{Config, TtsEngine};
+use memo_core::{Engines, Lazy, SpeechToText, TextToSpeech};
+use memo_engines::nemo::{MagpieTts, NemoStt, Runtime};
+use memo_engines::pocket::PocketTts;
+use memo_http::AppState;
+use tokio::net::TcpListener;
+use tokio::sync::watch;
+use tracing_subscriber::EnvFilter;
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                EnvFilter::new("info,symphonia_core=off,symphonia_bundle_mp3=off")
+            }),
+        )
+        .init();
+    let config = Config::from_env()?;
+    let engines = Arc::new(engines(&config));
+
+    let warmup = (!config.lazy_load).then(|| {
+        let engines = engines.clone();
+        std::thread::spawn(move || warm_up(&engines))
+    });
+
+    let (stop, stopped) = watch::channel(false);
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        let _ = stop.send(true);
+    });
+    let until_stopped = |mut rx: watch::Receiver<bool>| async move {
+        let _ = rx.wait_for(|&stop| stop).await;
+    };
+
+    let wyoming = if config.wyoming_port == 0 {
+        None
+    } else {
+        let addr = (config.wyoming_host.as_str(), config.wyoming_port);
+        let listener = TcpListener::bind(addr)
+            .await
+            .with_context(|| format!("binding Wyoming {addr:?}"))?;
+        tracing::info!("Wyoming server listening on {}", listener.local_addr()?);
+        Some(tokio::spawn(memo_wyoming::serve(
+            listener,
+            engines.clone(),
+            until_stopped(stopped.clone()),
+        )))
+    };
+
+    let addr = (config.host.as_str(), config.port);
+    let listener = TcpListener::bind(addr)
+        .await
+        .with_context(|| format!("binding HTTP {addr:?}"))?;
+    tracing::info!("HTTP server listening on {}", listener.local_addr()?);
+    let state = AppState {
+        engines: engines.clone(),
+        max_live_seconds: config.stt_max_seconds,
+    };
+    axum::serve(listener, memo_http::router(state))
+        .with_graceful_shutdown(until_stopped(stopped))
+        .await?;
+
+    if let Some(wyoming) = wyoming {
+        let _ = wyoming.await;
+    }
+    if let Some(warmup) = warmup {
+        let _ = warmup.join();
+    }
+    // The Metal backend asserts if its device is torn down at process exit while
+    // an engine still exists, so release the engines before main returns.
+    match Arc::try_unwrap(engines) {
+        Ok(engines) => drop(engines),
+        Err(_) => tracing::warn!("engines still in use at shutdown"),
+    }
+    Ok(())
+}
+
+fn engines(config: &Config) -> Engines {
+    let runtime_dir = config.runtime_dir.clone();
+    let gpu = config.stt_gpu;
+    let runtime = Arc::new(Lazy::new(move || {
+        Ok(Arc::new(Runtime::ensure(&runtime_dir, gpu)?))
+    }));
+
+    let (stt_runtime, model, right_context) = (
+        runtime.clone(),
+        config.stt_model.clone(),
+        config.stt_right_context,
+    );
+    let languages = config.stt_languages.clone();
+    let stt = Lazy::new(move || {
+        let runtime = stt_runtime.get()?;
+        let stt = NemoStt::new(&runtime, &model, right_context, languages.clone())?;
+        Ok(Arc::new(stt) as Arc<dyn SpeechToText>)
+    });
+
+    let tts = match config.tts_engine {
+        TtsEngine::Pocket => Lazy::new(|| Ok(Arc::new(PocketTts::new()?) as Arc<dyn TextToSpeech>)),
+        TtsEngine::Magpie => {
+            let model = config.tts_model.clone();
+            Lazy::new(move || {
+                let runtime = runtime.get()?;
+                Ok(Arc::new(MagpieTts::new(&runtime, &model)?) as Arc<dyn TextToSpeech>)
+            })
+        }
+    };
+    Engines { stt, tts }
+}
+
+/// Load both engines in the background. Sequential: they share a first-time
+/// runtime download.
+fn warm_up(engines: &Engines) {
+    for (name, result) in [
+        ("stt", engines.stt.get().map(drop)),
+        ("tts", engines.tts.get().map(drop)),
+    ] {
+        match result {
+            Ok(()) => tracing::info!("{name} model ready"),
+            Err(e) => tracing::error!("{name} warmup failed; will retry on first request: {e:#}"),
+        }
+    }
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = tokio::signal::ctrl_c();
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("SIGTERM handler");
+        tokio::select! {
+            _ = ctrl_c => {}
+            _ = term.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = ctrl_c.await;
+}

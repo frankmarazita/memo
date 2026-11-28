@@ -1,0 +1,14 @@
+[package]
+name = "memo-core"
+version.workspace = true
+edition.workspace = true
+
+[features]
+tasks = ["dep:tokio"]
+testing = []
+
+[dependencies]
+anyhow.workspace = true
+regex = "1"
+thiserror.workspace = true
+tokio = { workspace = true, optional = true }

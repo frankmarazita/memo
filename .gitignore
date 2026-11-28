@@ -1,9 +1,5 @@
-__pycache__/
-*.py[cod]
-.venv/
+/target
 .env
 *.wav
 *.mp3
-.pytest_cache/
-.ruff_cache/
 TODO.md

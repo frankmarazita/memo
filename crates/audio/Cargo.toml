@@ -1,0 +1,14 @@
+[package]
+name = "memo-audio"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+memo-core.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+hound = "3.5"
+flacenc = "0.4"
+mp3lame-encoder = "0.2"
+symphonia = { version = "0.5", features = ["all"] }
+tempfile = "3"

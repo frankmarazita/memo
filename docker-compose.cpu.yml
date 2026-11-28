@@ -1,8 +1,9 @@
-# Standalone compose for CPU-only hosts. No GPU reservation; STT runs on CPU. Pulls the published image (linux/amd64 only).
+# Standalone compose for CPU-only hosts: no GPU reservation, STT and TTS on CPU.
+# Pulls the published image (linux/amd64 only).
 #
 #   docker compose -f docker-compose.cpu.yml up
 #
-# First start downloads the speech engine and its ~700MB model (once).
+# First start downloads the speech engine and models (~1GB, once).
 services:
   memo:
     image: ghcr.io/frankmarazita/memo:latest
@@ -12,13 +13,14 @@ services:
       - "10300:10300"
     environment:
       MEMO_STT_DEVICE: cpu
-      MEMO_TTS_DEVICE: cpu
+      MEMO_TTS_ENGINE: pocket
     volumes:
-      - hf-cache:/root/.cache/huggingface
-      # Speech engine runtime, downloaded on first start.
       - memo-cache:/root/.cache/memo
+      - nemo-speech-cache:/root/.cache/nemo-speech
+      - hf-cache:/root/.cache/huggingface
     restart: unless-stopped
 
 volumes:
-  hf-cache:
   memo-cache:
+  nemo-speech-cache:
+  hf-cache:

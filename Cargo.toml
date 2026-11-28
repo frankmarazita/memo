@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/audio", "crates/engines", "crates/http", "crates/wyoming", "crates/memo"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+
+[workspace.dependencies]
+memo-core = { path = "crates/core" }
+memo-audio = { path = "crates/audio" }
+memo-engines = { path = "crates/engines" }
+memo-http = { path = "crates/http" }
+memo-wyoming = { path = "crates/wyoming" }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+
+[profile.release]
+lto = "thin"
