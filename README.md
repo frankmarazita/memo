@@ -66,3 +66,20 @@ Environment variables:
 | `MEMO_LAZY_LOAD` | `false` | Load models on first request instead of in the background at startup |
 
 `/health` reports whether each model has loaded. Logging follows `RUST_LOG` (default `info`).
+
+## Desktop dictation
+
+`memo-dictate` types what you say into whichever window has focus, on any Linux desktop. Hold
+Right Ctrl to talk and the text is typed when you let go; tap it to dictate live, with words typed
+as you speak, and tap again to stop. A tray icon shows while the microphone is on.
+
+It needs membership of the `input` group (to see the hotkey), [dotool](https://sr.ht/~geb/dotool/)
+(to type; without it text goes to the clipboard) and PipeWire.
+
+```sh
+MEMO_URL=https://memo.example.com crates/dictate/install.sh
+```
+
+This installs a systemd user service; settings live in `~/.config/memo/dictate.env`
+(`MEMO_URL`, and `MEMO_HOTKEY` as an evdev key code, default `97` for Right Ctrl).
+

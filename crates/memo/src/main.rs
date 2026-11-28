@@ -1,5 +1,6 @@
 mod config;
 
+use std::io::IsTerminal;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
@@ -20,6 +21,7 @@ async fn main() -> Result<()> {
                 EnvFilter::new("info,symphonia_core=off,symphonia_bundle_mp3=off")
             }),
         )
+        .with_ansi(std::io::stderr().is_terminal())
         .init();
     let config = Config::from_env()?;
     let engines = Arc::new(engines(&config));

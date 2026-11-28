@@ -27,8 +27,9 @@ async def main():
         t = time.perf_counter(); r = await h.post(f"{HTTP}/tts", json={"text": TEXT, "voice": None, "speed": 1.0})
         wav = r.content; pcm, rate = sf.read(io.BytesIO(wav), dtype="float32")
         check("POST /tts (memo-bot)", r.headers["content-type"] == "audio/wav" and pcm.size / rate > 2, f"{pcm.size/rate:.1f}s @ {rate}Hz in {time.perf_counter()-t:.1f}s")
+        # Separate generations vary in length, so only check it's clearly faster.
         r = await h.post(f"{HTTP}/tts", json={"text": TEXT, "speed": 1.5}); fast = sf.info(io.BytesIO(r.content)).duration
-        check("POST /tts speed 1.5", 0.55 < fast / (pcm.size / rate) < 0.75, f"{fast:.1f}s vs {pcm.size/rate:.1f}s")
+        check("POST /tts speed 1.5", 0.45 < fast / (pcm.size / rate) < 0.9, f"{fast:.1f}s vs {pcm.size/rate:.1f}s")
         r = await h.post(f"{HTTP}/tts", json={"text": "hi", "voice": "nobody"}); check("POST /tts unknown voice -> 400", r.status_code == 400 and "detail" in r.json(), r.text)
         r = await h.post(f"{HTTP}/stt", files={"file": ("utterance.wav", wav, "audio/wav")}); text = r.json().get("text", "")
         check("POST /stt (memo-bot)", "kitchen" in text.lower(), text)
