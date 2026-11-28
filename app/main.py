@@ -14,6 +14,13 @@ from app.services import tts as tts_service
 
 log = logging.getLogger(__name__)
 
+_app_log = logging.getLogger("app")
+if not _app_log.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    _app_log.addHandler(_handler)
+    _app_log.setLevel(logging.INFO)
+
 
 def _warmup() -> None:
     # One thread, one model at a time: concurrent first imports of the model

@@ -37,6 +37,9 @@ def fake_models(monkeypatch):
             self.finished = True
             return "hello world"
 
+        def close(self):
+            pass
+
     def transcribe_pcm(pcm, sample_rate):
         calls["transcribe_pcm"].append((pcm, sample_rate))
         return "hello world"

@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 from contextlib import aclosing
 from functools import partial
 
@@ -127,11 +128,19 @@ class MemoEventHandler(AsyncEventHandler):
         self.info = info
         self.converter = AudioChunkConverter(rate=STT_RATE, width=2, channels=1)
         self._live: stt.LiveTranscriber | None = None
+        self._live_samples = 0
         self._audio_rate: int | None = None
         self._stream: SentenceBuffer | None = None
         self._stream_voice: str | None = None
 
     async def handle_event(self, event: Event) -> bool:
+        try:
+            return await self._handle(event)
+        except Exception:
+            log.exception("wyoming %s failed", event.type)
+            raise
+
+    async def _handle(self, event: Event) -> bool:
         if Describe.is_type(event.type):
             await self.write_event(self.info.event())
             return True
@@ -144,12 +153,21 @@ class MemoEventHandler(AsyncEventHandler):
             chunk = self.converter.convert(AudioChunk.from_event(event))
             if self._live is None:
                 self._live = await asyncio.to_thread(stt.live_transcriber)
-            await asyncio.to_thread(self._live.feed, _pcm16_to_float(chunk.audio))
+            pcm = _pcm16_to_float(chunk.audio)
+            self._live_samples += pcm.size
+            await asyncio.to_thread(self._live.feed, pcm)
             return True
 
         if AudioStop.is_type(event.type):
+            started = time.perf_counter()
             text = await asyncio.to_thread(self._live.finish) if self._live else ""
-            self._live = None
+            log.info(
+                "stt: %.1fs audio -> %d chars, %.0fms after audio-stop",
+                self._live_samples / STT_RATE,
+                len(text),
+                (time.perf_counter() - started) * 1000,
+            )
+            self._reset_live()
             await self.write_event(Transcript(text=text).event())
             return False
 
@@ -157,6 +175,7 @@ class MemoEventHandler(AsyncEventHandler):
             if self._stream is not None:
                 return True  # compat copy of the text already being streamed
             request = Synthesize.from_event(event)
+            log.info("tts: %d chars", len(request.text))
             await self._speak(request.text, self._voice(request.voice))
             await self._end_audio()
             return True
@@ -174,6 +193,7 @@ class MemoEventHandler(AsyncEventHandler):
 
         if SynthesizeStop.is_type(event.type):
             if self._stream is not None:
+                log.info("tts: streamed request finished")
                 if rest := self._stream.flush():
                     await self._speak(rest, self._stream_voice)
                 self._stream = None
@@ -187,6 +207,7 @@ class MemoEventHandler(AsyncEventHandler):
         if self._live is not None:
             self._live.close()
         self._live = None
+        self._live_samples = 0
 
     @staticmethod
     def _voice(voice: SynthesizeVoice | None) -> str | None:
