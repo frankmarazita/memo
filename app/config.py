@@ -18,10 +18,15 @@ class Settings(BaseSettings):
     # which matters on cards with limited VRAM.
     stt_precision: str = "bfloat16"  # float32 | float16 | bfloat16
 
-    # Load models lazily on first request instead of at startup.
-    lazy_load: bool = True
+    # False: load models in the background at startup so the first request
+    # doesn't pay the load cost. True: load on first request.
+    lazy_load: bool = False
 
     sample_rate: int = 24000
+
+    # Cap on audio buffered by the /stt/stream WebSocket. Each partial
+    # re-transcribes the whole buffer, so cost grows with length.
+    stt_stream_max_seconds: float = 300
 
     # Wyoming protocol server (Home Assistant Assist). Port 0 disables it.
     wyoming_host: str = "0.0.0.0"

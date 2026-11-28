@@ -45,5 +45,6 @@ docker compose up --build
 ```
 
 Configuration is via `MEMO_*` environment variables — e.g. `MEMO_STT_DEVICE=cuda`,
-`MEMO_TTS_DEVICE=cpu`. The Wyoming server listens on `MEMO_WYOMING_HOST`/`MEMO_WYOMING_PORT`
-(default `0.0.0.0:10300`; set the port to `0` to disable it).
+`MEMO_TTS_DEVICE=cpu`. Models load in the background at startup; `/health` reports whether each
+is ready. Set `MEMO_LAZY_LOAD=true` to load them on first request instead. The Wyoming server
+listens on `MEMO_WYOMING_HOST`/`MEMO_WYOMING_PORT` (default `0.0.0.0:10300`; set the port to `0` to disable it).

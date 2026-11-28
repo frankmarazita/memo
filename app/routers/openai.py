@@ -8,18 +8,16 @@ voice names select that voice.
 
 from __future__ import annotations
 
-import asyncio
-import tempfile
 from typing import Literal
 
-import soundfile as sf
 from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from app import audio
 from app.config import get_settings
-from app.services import stt, tts
+from app.routers.stt import transcribe_upload
+from app.services import tts
 
 router = APIRouter(prefix="/v1", tags=["openai"])
 
@@ -76,15 +74,10 @@ async def transcriptions(
         return _error(
             f"response_format must be one of {sorted(TRANSCRIPTION_FORMATS)}", "response_format"
         )
-    suffix = "." + (file.filename or "audio.wav").rsplit(".", 1)[-1]
-    with tempfile.NamedTemporaryFile(suffix=suffix) as tmp:
-        tmp.write(await file.read())
-        tmp.flush()
-        try:
-            duration = sf.info(tmp.name).duration
-        except RuntimeError:
-            return _error("Could not decode the uploaded audio file.", "file")
-        text = await asyncio.to_thread(stt.transcribe_file, tmp.name)
+    try:
+        text, duration = await transcribe_upload(file)
+    except audio.AudioDecodeError:
+        return _error("Could not decode the uploaded audio file.", "file")
 
     if response_format == "text":
         return PlainTextResponse(text)

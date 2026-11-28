@@ -16,20 +16,28 @@ FAKE_RATE = 24_000
 
 @pytest.fixture(autouse=True)
 def fake_models(monkeypatch):
-    calls: dict[str, list] = {"transcribe_pcm": [], "synthesize_pcm": []}
+    calls: dict[str, list] = {"transcribe_pcm": [], "synthesize_pcm": [], "synthesize_stream": []}
 
     def transcribe_pcm(pcm, sample_rate):
         calls["transcribe_pcm"].append((pcm, sample_rate))
         return "hello world"
 
-    def synthesize_pcm(text, voice=None, speed=1.0):
-        calls["synthesize_pcm"].append((text, voice, speed))
+    def tone():
         t = np.arange(FAKE_RATE // 2) / FAKE_RATE
         return (0.3 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)
+
+    def synthesize_pcm(text, voice=None, speed=1.0):
+        calls["synthesize_pcm"].append((text, voice, speed))
+        return tone()
+
+    def synthesize_stream(text, voice=None, speed=1.0):
+        calls["synthesize_stream"].append((text, voice, speed))
+        yield from np.array_split(tone(), 2)
 
     monkeypatch.setattr(stt, "transcribe_file", lambda path: "hello world")
     monkeypatch.setattr(stt, "transcribe_pcm", transcribe_pcm)
     monkeypatch.setattr(tts, "synthesize_pcm", synthesize_pcm)
+    monkeypatch.setattr(tts, "synthesize_stream", synthesize_stream)
     monkeypatch.setattr(tts, "sample_rate", lambda: FAKE_RATE)
     monkeypatch.setattr(tts, "voices", lambda: ["alba", "marius"])
     return calls

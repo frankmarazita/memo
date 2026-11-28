@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+from contextlib import aclosing
 from functools import partial
 
 import numpy as np
@@ -16,11 +18,19 @@ from wyoming.audio import AudioChunk, AudioChunkConverter, AudioStart, AudioStop
 from wyoming.event import Event
 from wyoming.info import AsrModel, AsrProgram, Attribution, Describe, Info, TtsProgram, TtsVoice
 from wyoming.server import AsyncEventHandler, AsyncServer
-from wyoming.tts import Synthesize
+from wyoming.tts import (
+    Synthesize,
+    SynthesizeChunk,
+    SynthesizeStart,
+    SynthesizeStop,
+    SynthesizeStopped,
+    SynthesizeVoice,
+)
 
 from app import audio
 from app.config import get_settings
 from app.services import stt, tts
+from app.streaming import iterate_in_thread
 
 log = logging.getLogger(__name__)
 
@@ -92,6 +102,7 @@ def build_info() -> Info:
                 ),
                 installed=True,
                 version=None,
+                supports_synthesize_streaming=True,
                 voices=[
                     TtsVoice(
                         name=name,
@@ -110,12 +121,43 @@ def build_info() -> Info:
     )
 
 
+_SENTENCE_END = re.compile(r"[.!?…]+[\"'”’)\]]*\s+|\n+")
+
+
+class SentenceBuffer:
+    """Accumulates streamed text and releases it a sentence at a time.
+
+    A boundary needs trailing whitespace, so "3.5" or a chunk ending in "."
+    isn't split until more text confirms it.
+    """
+
+    def __init__(self) -> None:
+        self._text = ""
+
+    def add(self, chunk: str) -> list[str]:
+        self._text += chunk
+        sentences, start = [], 0
+        for match in _SENTENCE_END.finditer(self._text):
+            if sentence := self._text[start : match.end()].strip():
+                sentences.append(sentence)
+            start = match.end()
+        self._text = self._text[start:]
+        return sentences
+
+    def flush(self) -> str:
+        rest, self._text = self._text.strip(), ""
+        return rest
+
+
 class MemoEventHandler(AsyncEventHandler):
     def __init__(self, info: Info, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.info = info
         self.converter = AudioChunkConverter(rate=STT_RATE, width=2, channels=1)
         self.audio = bytearray()
+        self._audio_rate: int | None = None
+        self._stream: SentenceBuffer | None = None
+        self._stream_voice: str | None = None
 
     async def handle_event(self, event: Event) -> bool:
         if Describe.is_type(event.type):
@@ -139,23 +181,62 @@ class MemoEventHandler(AsyncEventHandler):
             return False
 
         if Synthesize.is_type(event.type):
+            if self._stream is not None:
+                return True  # compat copy of the text already being streamed
             request = Synthesize.from_event(event)
-            voice = (
-                request.voice.name if request.voice and request.voice.name in tts.voices() else None
-            )
-            pcm = await asyncio.to_thread(tts.synthesize_pcm, request.text, voice)
-            await self._write_audio(audio.to_int16(pcm).tobytes(), tts.sample_rate())
+            await self._speak(request.text, self._voice(request.voice))
+            await self._end_audio()
+            return True
+
+        if SynthesizeStart.is_type(event.type):
+            self._stream = SentenceBuffer()
+            self._stream_voice = self._voice(SynthesizeStart.from_event(event).voice)
+            return True
+
+        if SynthesizeChunk.is_type(event.type):
+            if self._stream is not None:
+                for sentence in self._stream.add(SynthesizeChunk.from_event(event).text):
+                    await self._speak(sentence, self._stream_voice)
+            return True
+
+        if SynthesizeStop.is_type(event.type):
+            if self._stream is not None:
+                if rest := self._stream.flush():
+                    await self._speak(rest, self._stream_voice)
+                self._stream = None
+                await self._end_audio()
+                await self.write_event(SynthesizeStopped().event())
             return True
 
         return True
 
-    async def _write_audio(self, data: bytes, rate: int) -> None:
-        await self.write_event(AudioStart(rate=rate, width=2, channels=1).event())
+    @staticmethod
+    def _voice(voice: SynthesizeVoice | None) -> str | None:
+        return voice.name if voice and voice.name in tts.voices() else None
+
+    async def _speak(self, text: str, voice: str | None) -> None:
+        chunks = iterate_in_thread(lambda: tts.synthesize_stream(text, voice))
+        async with aclosing(chunks):
+            async for pcm in chunks:
+                await self._write_pcm(audio.to_int16(pcm).tobytes())
+
+    async def _ensure_audio_started(self) -> int:
+        if self._audio_rate is None:
+            self._audio_rate = await asyncio.to_thread(tts.sample_rate)
+            await self.write_event(AudioStart(rate=self._audio_rate, width=2, channels=1).event())
+        return self._audio_rate
+
+    async def _write_pcm(self, data: bytes) -> None:
+        rate = await self._ensure_audio_started()
         step = TTS_CHUNK_SAMPLES * 2
         for offset in range(0, len(data), step):
             chunk = AudioChunk(rate=rate, width=2, channels=1, audio=data[offset : offset + step])
             await self.write_event(chunk.event())
+
+    async def _end_audio(self) -> None:
+        await self._ensure_audio_started()
         await self.write_event(AudioStop().event())
+        self._audio_rate = None
 
 
 async def start(host: str, port: int) -> AsyncServer:

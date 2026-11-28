@@ -29,6 +29,19 @@ constraint-dependencies = ["numba>=0.60"]
 [dependency-groups]
 dev = [
     "ruff>=0.8",
+    { include-group = "test" },
+]
+# Runtime deps minus the model stacks (tests fake the models), so CI can run
+# `uv sync --only-group test` without pulling torch/NeMo.
+test = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "python-multipart>=0.0.18",
+    "numpy>=1.26",
+    "soundfile>=0.13",
+    "pydantic-settings>=2.6",
+    "audiotsm>=0.1.2",
+    "wyoming>=1.7",
     "httpx>=0.28",
     "pytest>=8.3",
     "websockets>=13",

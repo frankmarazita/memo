@@ -5,18 +5,17 @@ playback at ~first-chunk latency (~200ms) rather than waiting for the
 full clip.
 
 Pocket TTS has no native speaking-rate control, so `speed` is applied as
-a pitch-preserving time-stretch (librosa phase vocoder) on the generated
-audio. speed > 1.0 is faster, < 1.0 is slower.
+a pitch-preserving WSOLA time-stretch on the generated audio. speed > 1.0
+is faster, < 1.0 is slower.
 
-API surface confirmed against the installed pocket-tts package:
-  TTSModel.load_model(language=...) -> model
-  model._cached_get_state_for_audio_prompt(voice) -> state  (predefined name or http/https/hf URL)
-  model.generate_audio_stream(model_state=state, text_to_generate=text) -> Iterator[Tensor]
+The model is shared process-wide; generation is serialised with a lock
+because concurrent generation on one model instance isn't safe.
 """
 
 from __future__ import annotations
 
 import io
+import threading
 from collections.abc import Iterator
 from functools import lru_cache
 
@@ -27,9 +26,12 @@ from app.config import get_settings
 
 SPEED_MIN, SPEED_MAX = 0.5, 2.0
 
+_load_lock = threading.Lock()
+_infer_lock = threading.Lock()
+
 
 @lru_cache(maxsize=1)
-def _model():
+def _load():
     from pocket_tts import TTSModel
 
     settings = get_settings()
@@ -39,6 +41,15 @@ def _model():
     return model
 
 
+def _model():
+    with _load_lock:
+        return _load()
+
+
+def is_loaded() -> bool:
+    return _load.cache_info().currsize > 0
+
+
 def sample_rate() -> int:
     return _model().config.mimi.sample_rate
 
@@ -46,8 +57,13 @@ def sample_rate() -> int:
 def _resolve_voice(voice: str | None) -> str:
     from pocket_tts.default_parameters import get_default_voice_for_language
 
-    model = _model()
-    return voice or get_default_voice_for_language(str(model.origin))
+    return voice or get_default_voice_for_language(str(_model().origin))
+
+
+@lru_cache(maxsize=16)
+def _voice_state(voice: str) -> dict:
+    """Must be called with _infer_lock held."""
+    return _model().get_state_for_audio_prompt(voice)
 
 
 def _clamp_speed(speed: float) -> float:
@@ -72,14 +88,29 @@ def _speed_adjust(audio: np.ndarray, speed: float) -> np.ndarray:
 
 
 def warmup() -> None:
-    _model()
+    """Load the model and precompute the default voice state."""
+    voice = _resolve_voice(None)
+    with _infer_lock:
+        _voice_state(voice)
 
 
 def _generate(text: str, voice: str | None) -> Iterator[np.ndarray]:
+    """Holds the inference lock until exhausted or closed; always close it."""
     model = _model()
-    state = model._cached_get_state_for_audio_prompt(_resolve_voice(voice))
-    for chunk in model.generate_audio_stream(model_state=state, text_to_generate=text):
-        yield chunk.detach().to("cpu").float().numpy().reshape(-1)
+    voice = _resolve_voice(voice)
+    with _infer_lock:
+        state = _voice_state(voice)
+        for chunk in model.generate_audio_stream(model_state=state, text_to_generate=text):
+            yield chunk.detach().to("cpu").float().numpy().reshape(-1)
+
+
+def _collect(text: str, voice: str | None) -> np.ndarray:
+    gen = _generate(text, voice)
+    try:
+        chunks = list(gen)
+    finally:
+        gen.close()
+    return np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
 
 
 def synthesize_stream(
@@ -88,23 +119,23 @@ def synthesize_stream(
     """Yield float32 PCM chunks (mono) for the given text.
 
     At speed == 1.0 this streams chunk-by-chunk for low latency. At other
-    speeds the phase vocoder needs the full signal, so it buffers, stretches,
-    then emits once.
+    speeds WSOLA needs the full signal, so it buffers, stretches, then
+    emits once.
     """
     speed = _clamp_speed(speed)
     if speed == 1.0:
-        yield from _generate(text, voice)
+        gen = _generate(text, voice)
+        try:
+            yield from gen
+        finally:
+            gen.close()
     else:
-        chunks = list(_generate(text, voice))
-        audio = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
-        yield _speed_adjust(audio, speed)
+        yield _speed_adjust(_collect(text, voice), speed)
 
 
 def synthesize_pcm(text: str, voice: str | None = None, speed: float = 1.0) -> np.ndarray:
     """Synthesize the full clip and return mono float32 PCM at sample_rate()."""
-    chunks = list(_generate(text, voice))
-    audio = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
-    return _speed_adjust(audio, _clamp_speed(speed))
+    return _speed_adjust(_collect(text, voice), _clamp_speed(speed))
 
 
 def synthesize_wav(text: str, voice: str | None = None, speed: float = 1.0) -> bytes:

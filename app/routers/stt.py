@@ -4,26 +4,42 @@ from __future__ import annotations
 
 import asyncio
 import json
-import tempfile
 
 import numpy as np
-from fastapi import APIRouter, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 
+from app import audio
 from app.config import get_settings
 from app.services import stt
 
 router = APIRouter(prefix="/stt", tags=["stt"])
 
 
+def upload_suffix(file: UploadFile) -> str:
+    name = file.filename or ""
+    return "." + name.rsplit(".", 1)[-1] if "." in name else ""
+
+
+async def transcribe_upload(file: UploadFile) -> tuple[str, float]:
+    """Decode and transcribe an upload. Returns (text, duration_seconds).
+
+    Raises audio.AudioDecodeError if the file isn't decodable audio.
+    """
+    data = await file.read()
+    pcm, rate = await asyncio.to_thread(audio.decode, data, upload_suffix(file))
+    if not pcm.size:
+        return "", 0.0
+    text = await asyncio.to_thread(stt.transcribe_pcm, pcm, rate)
+    return text, pcm.size / rate
+
+
 @router.post("")
 async def transcribe(file: UploadFile) -> dict:
     """Upload an audio file, get a transcript back."""
-    suffix = "." + (file.filename or "audio.wav").rsplit(".", 1)[-1]
-    with tempfile.NamedTemporaryFile(suffix=suffix) as tmp:
-        tmp.write(await file.read())
-        tmp.flush()
-        # Run blocking inference off the event loop so it can't freeze the server.
-        text = await asyncio.to_thread(stt.transcribe_file, tmp.name)
+    try:
+        text, _ = await transcribe_upload(file)
+    except audio.AudioDecodeError as exc:
+        raise HTTPException(400, "Could not decode the uploaded audio file.") from exc
     return {"text": text}
 
 
@@ -42,30 +58,50 @@ async def transcribe_stream(ws: WebSocket) -> None:
       - Text ``"done"``: final transcript ``{"text": ..., "final": true}``,
         then close.
 
-    Still a buffer-and-transcribe design (not a true streaming decoder), but
-    re-transcribing the whole buffer keeps partial results coherent.
+    Still a buffer-and-transcribe design (not a true streaming decoder):
+    each partial re-transcribes the whole buffer, so the buffer is capped at
+    ``stt_stream_max_seconds`` and partials with no new audio reuse the last
+    result.
     """
     settings = get_settings()
     sample_rate = settings.sample_rate
     await ws.accept()
     buffer: list[np.ndarray] = []
+    samples = 0
+    last_samples, last_text = 0, ""
     try:
         while True:
             msg = await ws.receive()
+            if msg["type"] == "websocket.disconnect":
+                return
             if (data := msg.get("bytes")) is not None:
-                buffer.append(np.frombuffer(data, dtype=np.float32))
+                if len(data) % 4:
+                    await ws.close(code=1003, reason="PCM frames must be float32")
+                    return
+                frame = np.frombuffer(data, dtype=np.float32)
+                samples += frame.size
+                if samples > settings.stt_stream_max_seconds * sample_rate:
+                    await ws.send_json({"error": "stream too long"})
+                    await ws.close(code=1009)
+                    return
+                buffer.append(frame)
             elif (text := msg.get("text")) is not None:
                 if text.startswith("{"):
-                    sample_rate = int(json.loads(text).get("sample_rate", sample_rate))
+                    try:
+                        sample_rate = int(json.loads(text)["sample_rate"])
+                    except (ValueError, KeyError, TypeError):
+                        sample_rate = 0
+                    if sample_rate <= 0:
+                        await ws.close(code=1003, reason="invalid sample_rate")
+                        return
                     continue
                 if text in ("partial", "flush", "done"):
-                    if buffer:
+                    if samples != last_samples:
                         pcm = np.concatenate(buffer)
-                        # Off the event loop so slow (CPU) STT can't freeze the server.
-                        result = await asyncio.to_thread(stt.transcribe_pcm, pcm, sample_rate)
-                    else:
-                        result = ""
-                    await ws.send_json({"text": result, "final": text == "done"})
+                        buffer = [pcm]
+                        last_text = await asyncio.to_thread(stt.transcribe_pcm, pcm, sample_rate)
+                        last_samples = samples
+                    await ws.send_json({"text": last_text, "final": text == "done"})
                     if text == "done":
                         break
     except WebSocketDisconnect:

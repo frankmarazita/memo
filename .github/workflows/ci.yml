@@ -3,10 +3,24 @@ name: CI
 on:
   push:
     branches: ["main"]
+  pull_request:
 
 jobs:
+  test:
+    name: Lint and Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libsndfile1
+      - run: uv sync --locked --only-group test
+      - run: uvx ruff check . && uvx ruff format --check .
+      - run: uv run --no-sync python -m pytest -q
+
   build-docker:
     name: Build Docker Image
+    needs: test
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
 
     permissions:

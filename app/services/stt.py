@@ -1,12 +1,15 @@
 """Speech-to-text via NVIDIA Parakeet TDT 0.6B v3 (NeMo).
 
-Loaded lazily and cached process-wide. Expects an NVIDIA GPU when
+Loaded once and shared process-wide. Expects an NVIDIA GPU when
 stt_device == "cuda"; falls back cleanly to CPU (much slower).
+Inference is serialised with a lock because concurrent transcribe calls
+on one model instance aren't safe and would multiply peak VRAM.
 """
 
 from __future__ import annotations
 
 import tempfile
+import threading
 from functools import lru_cache
 
 import numpy as np
@@ -14,12 +17,14 @@ import soundfile as sf
 
 from app.config import get_settings
 
-
 _DTYPES = {"float32": "float32", "float16": "float16", "bfloat16": "bfloat16"}
+
+_load_lock = threading.Lock()
+_infer_lock = threading.Lock()
 
 
 @lru_cache(maxsize=1)
-def _model():
+def _load():
     import nemo.collections.asr as nemo_asr
     import torch
 
@@ -36,13 +41,24 @@ def _model():
     return model
 
 
+def _model():
+    with _load_lock:
+        return _load()
+
+
+def is_loaded() -> bool:
+    return _load.cache_info().currsize > 0
+
+
 def warmup() -> None:
     _model()
 
 
 def transcribe_file(path: str) -> str:
     """Transcribe an audio file already on disk. Returns text."""
-    result = _model().transcribe([path])
+    model = _model()
+    with _infer_lock:
+        result = model.transcribe([path])
     return _first_text(result)
 
 

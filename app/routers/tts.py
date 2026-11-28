@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import aclosing
+
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 from pydantic import BaseModel
 
 from app.services import tts
+from app.streaming import iterate_in_thread
 
 router = APIRouter(prefix="/tts", tags=["tts"])
 
@@ -30,17 +34,27 @@ def synthesize(req: SynthesizeRequest) -> Response:
 
 @router.websocket("/stream")
 async def synthesize_stream(ws: WebSocket) -> None:
-    """Send a JSON message {text, voice}; receive binary PCM chunks."""
+    """Send a JSON message {text, voice?, speed?}; receive binary PCM chunks.
+
+    Generation runs in a worker thread so it never blocks the event loop.
+    """
     await ws.accept()
     try:
         while True:
             req = await ws.receive_json()
-            await ws.send_json({"event": "start", "sample_rate": tts.sample_rate()})
-            speed = req.get("speed", 1.0)
-            for chunk in tts.synthesize_stream(req["text"], voice=req.get("voice"), speed=speed):
-                await ws.send_bytes(chunk.astype("float32").tobytes())
+            try:
+                text, voice, speed = req["text"], req.get("voice"), float(req.get("speed", 1.0))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                await ws.close(code=1003)
+                return
+            rate = await asyncio.to_thread(tts.sample_rate)
+            await ws.send_json({"event": "start", "sample_rate": rate})
+            chunks = iterate_in_thread(
+                lambda: tts.synthesize_stream(text, voice=voice, speed=speed)
+            )
+            async with aclosing(chunks):
+                async for chunk in chunks:
+                    await ws.send_bytes(chunk.astype("float32").tobytes())
             await ws.send_json({"event": "end"})
     except WebSocketDisconnect:
         pass
-    except KeyError:
-        await ws.close(code=1003)
