@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import aclosing
+from functools import partial
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
@@ -49,9 +50,7 @@ async def synthesize_stream(ws: WebSocket) -> None:
                 return
             rate = await asyncio.to_thread(tts.sample_rate)
             await ws.send_json({"event": "start", "sample_rate": rate})
-            chunks = iterate_in_thread(
-                lambda: tts.synthesize_stream(text, voice=voice, speed=speed)
-            )
+            chunks = iterate_in_thread(partial(tts.synthesize_stream, text, voice, speed))
             async with aclosing(chunks):
                 async for chunk in chunks:
                     await ws.send_bytes(chunk.astype("float32").tobytes())

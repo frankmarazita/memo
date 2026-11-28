@@ -32,7 +32,7 @@ dev = [
     { include-group = "test" },
 ]
 # Runtime deps minus the model stacks (tests fake the models), so CI can run
-# `uv sync --only-group test` without pulling torch/NeMo.
+# `uv sync --only-group dev` without pulling torch/NeMo.
 test = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.34",
