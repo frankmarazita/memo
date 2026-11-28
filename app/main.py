@@ -20,6 +20,7 @@ if not _app_log.handlers:
     _handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     _app_log.addHandler(_handler)
     _app_log.setLevel(logging.INFO)
+    _app_log.propagate = False
 
 
 def _warmup() -> None:
