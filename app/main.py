@@ -14,19 +14,22 @@ from app.services import tts as tts_service
 
 log = logging.getLogger(__name__)
 
-_app_log = logging.getLogger("app")
-if not _app_log.handlers:
-    _handler = logging.StreamHandler()
-    _handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
-    _app_log.addHandler(_handler)
-    _app_log.setLevel(logging.INFO)
-    _app_log.propagate = False
+
+def _configure_logging() -> None:
+    """Send memo's own logs (the "app" package) to stderr alongside uvicorn's."""
+    app_log = logging.getLogger("app")
+    if app_log.handlers:
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    app_log.addHandler(handler)
+    app_log.setLevel(logging.INFO)
+    app_log.propagate = False
 
 
 def _warmup() -> None:
-    # One thread, one model at a time: concurrent first imports of the model
-    # packages can trip Python's import deadlock detection, and loading
-    # sequentially keeps peak RAM down. TTS first since it loads fastest.
+    # Sequential, on one thread: concurrent first imports of the model
+    # packages can trip Python's import deadlock detection.
     for name, service in (("tts", tts_service), ("stt", stt_service)):
         try:
             service.warmup()
@@ -48,6 +51,7 @@ async def lifespan(app: FastAPI):
         await wyoming.stop()
 
 
+_configure_logging()
 app = FastAPI(title="memo", version="0.1.0", lifespan=lifespan)
 app.include_router(stt.router)
 app.include_router(tts.router)

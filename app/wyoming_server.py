@@ -152,7 +152,7 @@ class MemoEventHandler(AsyncEventHandler):
         if AudioChunk.is_type(event.type):
             chunk = self.converter.convert(AudioChunk.from_event(event))
             if self._live is None:
-                self._live = await asyncio.to_thread(stt.live_transcriber)
+                self._live = await asyncio.to_thread(stt.LiveTranscriber)
             pcm = _pcm16_to_float(chunk.audio)
             self._live_samples += pcm.size
             await asyncio.to_thread(self._live.feed, pcm)

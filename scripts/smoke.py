@@ -1,4 +1,4 @@
-"""Smoke test for all four memo endpoints: HTTP + WebSocket, STT + TTS.
+"""Smoke test for memo's HTTP and WebSocket STT + TTS endpoints.
 
 Run against a running server (default http://localhost:8000):
 
@@ -13,6 +13,7 @@ import asyncio
 import json
 
 import httpx
+import numpy as np
 import websockets
 
 TEXT = "The quick brown fox jumps over the lazy dog."
@@ -68,24 +69,24 @@ async def ws_tts(base: str) -> tuple[list[bytes], int]:
 
 
 async def ws_stt(base: str, pcm_chunks: list[bytes], sample_rate: int) -> str:
-    info("WS /stt/stream  (streamed PCM -> live text)")
-    url = base.replace("http", "ws", 1) + "/stt/stream"
+    info("WS /stt/live  (streamed PCM -> live text)")
+    url = base.replace("http", "ws", 1) + "/stt/live"
+    pcm = np.frombuffer(b"".join(pcm_chunks), dtype=np.float32)
+    pcm16 = (np.clip(pcm, -1, 1) * 32767).astype("<i2").tobytes()
     async with websockets.connect(url, max_size=None) as ws:
         await ws.send(json.dumps({"sample_rate": sample_rate}))
-        half = len(pcm_chunks) // 2
-        for c in pcm_chunks[:half]:
-            await ws.send(c)
-        await ws.send("partial")
-        partial = json.loads(await ws.recv())
-        assert partial["final"] is False
-        ok(f"partial: {partial['text']!r}")
-        for c in pcm_chunks[half:]:
-            await ws.send(c)
+        for i in range(0, len(pcm16), 3200):
+            await ws.send(pcm16[i : i + 3200])
         await ws.send("done")
-        final = json.loads(await ws.recv())
-        assert final["final"] is True
-    ok(f"final:   {final['text']!r}")
-    return final["text"]
+        partials = 0
+        async for msg in ws:
+            event = json.loads(msg)
+            if event["type"] == "partial":
+                partials += 1
+            elif event["type"] == "final":
+                ok(f"{partials} partials, final: {event['text']!r}")
+                return event["text"]
+    raise AssertionError("no final transcript")
 
 
 async def main(base: str) -> None:

@@ -24,7 +24,8 @@ def fake_models(monkeypatch):
     }
 
     class FakeLive:
-        def __init__(self):
+        def __init__(self, sample_rate=16_000):
+            self.sample_rate = sample_rate
             self.samples = 0
             self.finished = False
             calls["live"].append(self)
@@ -56,7 +57,7 @@ def fake_models(monkeypatch):
         calls["synthesize_stream"].append((text, voice, speed))
         yield from np.array_split(tone(), 2)
 
-    monkeypatch.setattr(stt, "live_transcriber", FakeLive)
+    monkeypatch.setattr(stt, "LiveTranscriber", FakeLive)
     monkeypatch.setattr(stt, "transcribe_pcm", transcribe_pcm)
     monkeypatch.setattr(tts, "synthesize_pcm", synthesize_pcm)
     monkeypatch.setattr(tts, "synthesize_stream", synthesize_stream)

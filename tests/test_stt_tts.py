@@ -71,29 +71,6 @@ def test_stt_upload_rejects_garbage(client):
     assert r.status_code == 400
 
 
-def test_stt_stream_dedupes_partials(client, fake_models):
-    with client.websocket_connect("/stt/stream") as ws:
-        ws.send_text(json.dumps({"sample_rate": 16000}))
-        ws.send_bytes(np.zeros(1600, dtype=np.float32).tobytes())
-        ws.send_text("partial")
-        assert ws.receive_json() == {"text": "hello world", "final": False}
-        ws.send_text("partial")
-        assert ws.receive_json() == {"text": "hello world", "final": False}
-        ws.send_bytes(np.zeros(1600, dtype=np.float32).tobytes())
-        ws.send_text("done")
-        assert ws.receive_json() == {"text": "hello world", "final": True}
-    sizes = [(pcm.size, rate) for pcm, rate in fake_models["transcribe_pcm"]]
-    assert sizes == [(1600, 16000), (3200, 16000)]
-
-
-def test_stt_stream_caps_buffer(client, monkeypatch):
-    monkeypatch.setattr(get_settings(), "stt_stream_max_seconds", 1)
-    with client.websocket_connect("/stt/stream") as ws:
-        ws.send_text(json.dumps({"sample_rate": 1000}))
-        ws.send_bytes(np.zeros(1001, dtype=np.float32).tobytes())
-        assert ws.receive_json() == {"error": "stream too long"}
-
-
 def test_tts_stream_sends_chunks(client, fake_models):
     with client.websocket_connect("/tts/stream") as ws:
         ws.send_json({"text": "hi", "voice": "alba"})
@@ -129,13 +106,37 @@ def test_stt_live_pushes_partials_then_final(client, fake_models):
 def test_stt_live_rejects_odd_frames(client):
     with client.websocket_connect("/stt/live") as ws:
         ws.send_bytes(b"\x00")
+        assert ws.receive_json() == {"type": "error", "message": "frames must be PCM16"}
         with pytest.raises(WebSocketDisconnect) as exc:
             ws.receive_json()
     assert exc.value.code == 1003
 
 
 def test_stt_live_caps_length(client, monkeypatch):
-    monkeypatch.setattr(get_settings(), "stt_stream_max_seconds", 0.1)
+    monkeypatch.setattr(get_settings(), "stt_max_seconds", 0.1)
     with client.websocket_connect("/stt/live") as ws:
         ws.send_bytes(_pcm16(1601))
         assert ws.receive_json() == {"type": "error", "message": "stream too long"}
+
+
+def test_stt_live_accepts_sample_rate(client, fake_models):
+    with client.websocket_connect("/stt/live") as ws:
+        ws.send_text(json.dumps({"sample_rate": 48_000}))
+        ws.send_bytes(_pcm16(4800))
+        ws.send_text("done")
+        assert ws.receive_json() == {"type": "partial", "text": "hello"}
+        assert ws.receive_json() == {"type": "final", "text": "hello world"}
+    [live] = fake_models["live"]
+    assert live.sample_rate == 48_000
+
+
+def test_stt_live_rejects_bad_sample_rate(client):
+    with client.websocket_connect("/stt/live") as ws:
+        ws.send_text(json.dumps({"sample_rate": 1}))
+        assert ws.receive_json()["type"] == "error"
+
+
+def test_stt_live_done_without_audio(client):
+    with client.websocket_connect("/stt/live") as ws:
+        ws.send_text("done")
+        assert ws.receive_json() == {"type": "final", "text": ""}

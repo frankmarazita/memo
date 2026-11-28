@@ -294,14 +294,15 @@ def transcribe_pcm(pcm: np.ndarray, sample_rate: int) -> str:
 
 
 class LiveTranscriber:
-    """Incremental transcription of one 16 kHz mono stream.
+    """Incremental transcription of one mono stream at a fixed rate (8-96 kHz).
 
     Drive each instance from one caller at a time; the engine itself is
     shared and safe to use from several streams at once.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, sample_rate: int = STT_RATE) -> None:
         self._engine = _engine()
+        self._rate = sample_rate
         stream = c_void_p()
         options = self._engine.options(interim=True)
         self._engine.check(
@@ -316,12 +317,12 @@ class LiveTranscriber:
         self.text = ""
 
     def feed(self, pcm: np.ndarray) -> str:
-        """Add mono float32 PCM at 16 kHz; returns the transcript so far."""
+        """Add mono float32 PCM; returns the transcript so far."""
         samples = _as_f32(pcm)
         if samples.size and self._stream is not None:
             self._engine.check(
                 self._engine.lib.nemo_speech_asr_stream_push_f32(
-                    self._stream, samples.ctypes.data_as(POINTER(c_float)), samples.size, STT_RATE
+                    self._stream, samples.ctypes.data_as(POINTER(c_float)), samples.size, self._rate
                 )
             )
             self._drain()
@@ -359,7 +360,3 @@ class LiveTranscriber:
             else:
                 self._interim = text.strip()
         self.text = " ".join(part for part in [*self._finals, self._interim] if part)
-
-
-def live_transcriber() -> LiveTranscriber:
-    return LiveTranscriber()

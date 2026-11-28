@@ -28,11 +28,8 @@ class Settings(BaseSettings):
     # doesn't pay the load cost. True: load on first request.
     lazy_load: bool = False
 
-    sample_rate: int = 24000
-
-    # Cap on audio buffered by the /stt/stream WebSocket. Each partial
-    # re-transcribes the whole buffer, so cost grows with length.
-    stt_stream_max_seconds: float = 300
+    # Longest live transcription stream accepted.
+    stt_max_seconds: float = 300
 
     # Wyoming protocol server (Home Assistant Assist). Port 0 disables it.
     wyoming_host: str = "0.0.0.0"

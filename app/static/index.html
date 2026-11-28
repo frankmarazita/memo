@@ -180,7 +180,7 @@ $("stt-file").onchange = (e) => {
 };
 
 // ---------- STT: live mic streaming over WebSocket ----------
-let recording = false, mediaStream, audioCtx, processor, source, sttWs, partialTimer;
+let recording = false, mediaStream, audioCtx, processor, source, sttWs;
 $("rec-btn").onclick = async () => {
   const btn = $("rec-btn");
   if (!recording) {
@@ -189,28 +189,26 @@ $("rec-btn").onclick = async () => {
     } catch (e) { $("stt-out").textContent = "Mic denied: " + e.message; return; }
     audioCtx = new AudioContext();
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    sttWs = new WebSocket(`${proto}://${location.host}/stt/stream`);
-    sttWs.binaryType = "arraybuffer";
+    sttWs = new WebSocket(`${proto}://${location.host}/stt/live`);
 
     sttWs.onopen = () => {
       sttWs.send(JSON.stringify({ sample_rate: audioCtx.sampleRate }));
       source = audioCtx.createMediaStreamSource(mediaStream);
       processor = audioCtx.createScriptProcessor(4096, 1, 1);
       processor.onaudioprocess = (e) => {
-        if (sttWs.readyState === WebSocket.OPEN)
-          sttWs.send(new Float32Array(e.inputBuffer.getChannelData(0)).buffer);
+        if (sttWs.readyState !== WebSocket.OPEN) return;
+        const f32 = e.inputBuffer.getChannelData(0);
+        const pcm16 = new Int16Array(f32.length);
+        for (let i = 0; i < f32.length; i++) pcm16[i] = Math.max(-1, Math.min(1, f32[i])) * 32767;
+        sttWs.send(pcm16.buffer);
       };
       source.connect(processor); processor.connect(audioCtx.destination);
-      // Ask for a cumulative partial transcript periodically. Kept modest so
-      // slow (CPU-only) backends don't get a pile-up of re-transcriptions.
-      partialTimer = setInterval(() => {
-        if (sttWs.readyState === WebSocket.OPEN) sttWs.send("partial");
-      }, 3000);
     };
     sttWs.onmessage = (ev) => {
-      const { text, final } = JSON.parse(ev.data);
+      const { type, text, message } = JSON.parse(ev.data);
+      if (type === "error") { $("stt-out").textContent = "Error: " + message; return; }
+      const final = type === "final";
       $("stt-out").innerHTML = (text || "…") + (final ? "" : ' <span class="muted">▍</span>');
-      if (final) sttWs.close();
     };
     sttWs.onerror = () => { $("stt-out").textContent = "WS error."; };
 
@@ -218,7 +216,6 @@ $("rec-btn").onclick = async () => {
     $("stt-out").innerHTML = '<span class="muted">Listening… speak, transcript updates live.</span>';
   } else {
     recording = false; btn.textContent = "● Record"; btn.classList.remove("ghost");
-    clearInterval(partialTimer);
     if (processor) { processor.disconnect(); source.disconnect(); }
     mediaStream.getTracks().forEach(t => t.stop());
     if (sttWs && sttWs.readyState === WebSocket.OPEN) sttWs.send("done");

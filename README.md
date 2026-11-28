@@ -14,8 +14,7 @@ higher-level voice-agent layer can be composed on top later.
 | Method | Path | Purpose |
 |--------|------|---------|
 | `POST` | `/stt` | Upload an audio file → transcript JSON |
-| `WS`   | `/stt/live` | Stream PCM16 at 16 kHz → transcript pushed as you speak; `done` → final |
-| `WS`   | `/stt/stream` | Stream PCM frames, send `partial`/`done` → transcript |
+| `WS`   | `/stt/live` | Stream PCM16 (16 kHz, or send `{"sample_rate": N}` first) → transcript pushed as you speak; `done` → final |
 | `POST` | `/tts` | `{text, voice?}` → WAV audio |
 | `WS`   | `/tts/stream` | Send `{text, voice?}` → binary PCM chunks |
 | `GET`  | `/health` | Liveness check |
