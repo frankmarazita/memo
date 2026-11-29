@@ -16,7 +16,7 @@ anyhow = "1.0"
 byteorder = "1.5"
 candle-core = "0.9.1"
 candle-nn = "0.9.1"
-hf-hub = "0.4.3"
+hf-hub = { version = "0.4.3", default-features = false, features = ["ureq"] }
 hound = "3.5"
 memmap2 = "0.9"
 rand = "0.8"
