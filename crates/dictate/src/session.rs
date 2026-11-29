@@ -229,7 +229,9 @@ async fn run(
 /// Connect, stream half a second of silence and wait for the final transcript.
 pub async fn check(url: &str) -> Result<()> {
     let started = Instant::now();
-    let (mut socket, _) = tokio_tungstenite::connect_async(url).await.with_context(|| format!("can't reach {url}"))?;
+    let (mut socket, _) = tokio_tungstenite::connect_async(url)
+        .await
+        .with_context(|| format!("can't reach {url}"))?;
     socket.send(Message::binary(vec![0u8; 16_000])).await?;
     socket.send(Message::text("done")).await?;
     while let Some(message) = socket.next().await {
