@@ -1,10 +1,16 @@
 #!/bin/sh
-# Build and install memo-dictate as a systemd user service.
-#   MEMO_URL=https://memo.example.com crates/dictate/install.sh
+# Install memo-dictate as a systemd user service.
+#
+# From a release archive (uses the bundled binary) or a source checkout (builds it):
+#   MEMO_URL=http://your-memo-host:8000 ./install.sh
 set -eu
 cd "$(dirname "$0")"
-cargo install --quiet --locked --path .
-mkdir -p ~/.config/systemd/user ~/.config/memo
+mkdir -p ~/.local/bin ~/.config/systemd/user ~/.config/memo
+if [ -x ./memo-dictate ]; then
+  install -m 755 memo-dictate ~/.local/bin/memo-dictate
+else
+  cargo install --quiet --locked --path . --root ~/.local
+fi
 install -m 644 memo-dictate.service ~/.config/systemd/user/memo-dictate.service
 if [ ! -f ~/.config/memo/dictate.env ]; then
   echo "MEMO_URL=${MEMO_URL:-http://localhost:8000}" > ~/.config/memo/dictate.env

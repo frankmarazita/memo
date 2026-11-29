@@ -4,7 +4,7 @@ PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
-ExecStart=%h/.cargo/bin/memo-dictate
+ExecStart=%h/.local/bin/memo-dictate
 EnvironmentFile=-%h/.config/memo/dictate.env
 Restart=on-failure
 RestartSec=3

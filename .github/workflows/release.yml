@@ -1,0 +1,63 @@
+name: Release
+
+# Push a version tag (e.g. v0.2.0) to build binaries and publish a GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: Linux x86_64
+    runs-on: ubuntu-latest
+    # Debian 12's glibc keeps the binaries portable (glibc 2.34+).
+    container: rust:1-bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p memo -p memo-dictate
+      - name: Package
+        run: |
+          dir="memo-x86_64-linux"
+          mkdir "$dir"
+          cp target/release/memo target/release/memo-dictate "$dir/"
+          cp crates/dictate/install.sh crates/dictate/memo-dictate.service README.md LICENSE-MIT LICENSE-APACHE "$dir/"
+          tar -czf "$dir.tar.gz" "$dir"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: memo-*.tar.gz
+
+  macos:
+    name: macOS Apple Silicon
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p memo
+      - name: Package
+        run: |
+          dir="memo-aarch64-macos"
+          mkdir "$dir"
+          cp target/release/memo README.md LICENSE-MIT LICENSE-APACHE "$dir/"
+          tar -czf "$dir.tar.gz" "$dir"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: memo-*.tar.gz
+
+  publish:
+    name: Publish release
+    needs: [linux, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: sha256sum memo-*.tar.gz > SHA256SUMS
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" memo-*.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --generate-notes --title "memo $GITHUB_REF_NAME"
