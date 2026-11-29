@@ -45,8 +45,25 @@ async fn main() -> anyhow::Result<()> {
         "{}/stt/live",
         base.trim_end_matches('/').replacen("http", "ws", 1)
     );
-    if std::env::args().any(|a| a == "--check") {
-        return session::check(&url).await;
+    match std::env::args().nth(1).as_deref() {
+        None => {}
+        Some("--check") => return session::check(&url).await,
+        Some("-h" | "--help") => {
+            println!(
+                "memo-dictate {} - push-to-talk and live dictation backed by memo\n\n\
+                 Usage: memo-dictate [--check | --help | --version]\n\n\
+                 Hold the hotkey to talk (typed on release); tap it to dictate live, tap again to stop.\n\
+                 --check  stream a moment of silence to the server and wait for the reply\n\n\
+                 Environment: MEMO_URL (http://localhost:8000), MEMO_HOTKEY (evdev code, 97 = Right Ctrl)",
+                env!("CARGO_PKG_VERSION")
+            );
+            return Ok(());
+        }
+        Some("-V" | "--version") => {
+            println!("memo-dictate {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Some(other) => anyhow::bail!("unknown argument {other:?}; see memo-dictate --help"),
     }
 
     let ctx = Arc::new(Shared {

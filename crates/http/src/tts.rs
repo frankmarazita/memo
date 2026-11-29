@@ -12,8 +12,8 @@ use memo_core::tasks::{blocking, synthesize_stream};
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::AppState;
 use crate::error::ApiError;
+use crate::{AppState, log_session_end};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -55,7 +55,7 @@ async fn synthesize(
 async fn stream(State(state): State<AppState>, ws: WebSocketUpgrade) -> Response {
     ws.on_upgrade(move |socket| async move {
         if let Err(e) = run_stream(state, socket).await {
-            tracing::warn!("tts stream ended: {e:#}");
+            log_session_end("tts stream ended", &e);
         }
     })
 }

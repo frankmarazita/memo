@@ -7,6 +7,11 @@ use flacenc::error::Verify;
 use memo_core::pcm::{f32_to_i16, f32_to_i16le};
 use mp3lame_encoder::{Builder, FlushNoGap, MonoPcm};
 
+/// Opus output needs ffmpeg, which isn't installed.
+#[derive(Debug, thiserror::Error)]
+#[error("opus output needs ffmpeg on the server")]
+pub struct FfmpegMissing;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Mp3,
@@ -142,7 +147,7 @@ fn opus(pcm: &[f32], sample_rate: u32) -> Result<Vec<u8>> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .context("opus output needs ffmpeg")?;
+        .map_err(|_| FfmpegMissing)?;
     let input = f32_to_i16le(pcm);
     let mut stdin = child.stdin.take().context("ffmpeg stdin")?;
     let writer = std::thread::spawn(move || stdin.write_all(&input));

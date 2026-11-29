@@ -47,10 +47,21 @@ impl OpenAiError {
             param: Some(param),
         }
     }
+
+    pub fn not_implemented(message: impl Into<String>, param: &'static str) -> Self {
+        Self {
+            status: StatusCode::NOT_IMPLEMENTED,
+            message: message.into(),
+            param: Some(param),
+        }
+    }
 }
 
 impl From<anyhow::Error> for OpenAiError {
     fn from(e: anyhow::Error) -> Self {
+        if let Some(missing) = e.downcast_ref::<memo_audio::encode::FfmpegMissing>() {
+            return Self::not_implemented(missing.to_string(), "response_format");
+        }
         tracing::error!("request failed: {e:#}");
         Self {
             status: StatusCode::INTERNAL_SERVER_ERROR,

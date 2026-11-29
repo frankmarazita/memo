@@ -13,8 +13,39 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tracing_subscriber::EnvFilter;
 
+const HELP: &str = concat!(
+    "memo ",
+    env!("CARGO_PKG_VERSION"),
+    " - self-hosted voice server: live speech-to-text and text-to-speech\n\n",
+    "Usage: memo [--help | --version]\n\n",
+    "Serves HTTP/WebSocket (incl. an OpenAI-compatible API) and Wyoming for Home Assistant.\n",
+    "Configure with environment variables:\n",
+    "  MEMO_HOST, MEMO_PORT                  HTTP listener (0.0.0.0, 8000)\n",
+    "  MEMO_WYOMING_HOST, MEMO_WYOMING_PORT  Wyoming listener (0.0.0.0, 10300; port 0 disables)\n",
+    "  MEMO_STT_DEVICE                       gpu or cpu (gpu; falls back to cpu)\n",
+    "  MEMO_STT_MODEL                        speech-to-text model (nvidia/nemotron-speech-streaming-en-0.6b)\n",
+    "  MEMO_STT_RIGHT_CONTEXT                live chunk size in 80 ms frames (1 = 160 ms)\n",
+    "  MEMO_STT_MAX_SECONDS                  longest live stream (300)\n",
+    "  MEMO_STT_RUNTIME_DIR                  speech engine download dir (~/.cache/memo)\n",
+    "  MEMO_LAZY_LOAD                        load models on first request (false)\n",
+    "  RUST_LOG                              log filter (info)\n",
+);
+
 #[tokio::main]
 async fn main() -> Result<()> {
+    match std::env::args().nth(1).as_deref() {
+        None => {}
+        Some("-h" | "--help") => {
+            print!("{HELP}");
+            return Ok(());
+        }
+        Some("-V" | "--version") => {
+            println!("memo {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Some(other) => anyhow::bail!("unknown argument {other:?}; see memo --help"),
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| {

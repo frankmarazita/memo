@@ -45,3 +45,12 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
         "models": {"stt": state.engines.stt.is_loaded(), "tts": state.engines.tts.is_loaded()},
     }))
 }
+
+/// WebSocket errors mean the client went away; anything else is worth a warning.
+fn log_session_end(what: &str, error: &anyhow::Error) {
+    if error.downcast_ref::<axum::Error>().is_some() {
+        tracing::debug!("{what}: client disconnected: {error:#}");
+    } else {
+        tracing::warn!("{what}: {error:#}");
+    }
+}

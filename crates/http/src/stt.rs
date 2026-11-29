@@ -10,9 +10,9 @@ use memo_core::pcm::i16le_to_f32;
 use memo_core::tasks::blocking;
 use serde_json::{Value, json};
 
-use crate::AppState;
 use crate::error::ApiError;
 use crate::upload::{self, TranscribeError, Upload};
+use crate::{AppState, log_session_end};
 
 const DEFAULT_RATE: u32 = 16_000;
 const RATES: std::ops::RangeInclusive<u32> = 8_000..=96_000;
@@ -53,7 +53,7 @@ async fn transcribe(
 async fn live(State(state): State<AppState>, ws: WebSocketUpgrade) -> Response {
     ws.on_upgrade(move |socket| async move {
         if let Err(e) = run_live(state, socket).await {
-            tracing::warn!("live transcription ended: {e:#}");
+            log_session_end("live transcription ended", &e);
         }
     })
 }
