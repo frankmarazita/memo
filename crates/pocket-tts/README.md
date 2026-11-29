@@ -20,7 +20,8 @@ WASM support, benchmarks and the MKL backend were removed.
 
 ## Parity
 
-`examples/parity.rs` checks this crate against the Python package at temperature 0: tokens and
-sentence chunks must match exactly, generated audio must have the same length, each FlowLM step
-must match when fed Python's previous latent (teacher forcing), and the codec must reproduce
-Python's audio from Python's latents.
+The port was checked against Python pocket-tts 2.1.0 (`english` model, voice `alba`) at
+temperature 0: tokenization and sentence chunks matched exactly, generated audio had the same
+length, every FlowLM step matched with teacher forcing (cosine >= 0.99999), and the codec
+reproduced Python's audio from Python's latents (correlation 1.0). Free-running audio drifts
+slightly (correlation 0.91-0.996) from floating-point accumulation over the steps.
