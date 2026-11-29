@@ -3,12 +3,6 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TtsEngine {
-    Pocket,
-    Magpie,
-}
-
 /// Settings from `MEMO_*` environment variables.
 #[derive(Debug)]
 pub struct Config {
@@ -21,8 +15,6 @@ pub struct Config {
     pub stt_languages: Vec<String>,
     pub stt_max_seconds: f32,
     pub runtime_dir: PathBuf,
-    pub tts_engine: TtsEngine,
-    pub tts_model: String,
     pub lazy_load: bool,
     pub wyoming_host: String,
     /// 0 disables the Wyoming server.
@@ -50,12 +42,6 @@ impl Config {
             runtime_dir: env::var_os("MEMO_STT_RUNTIME_DIR")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home.join(".cache/memo")),
-            tts_engine: match var("TTS_ENGINE", "pocket").as_str() {
-                "pocket" => TtsEngine::Pocket,
-                "magpie" => TtsEngine::Magpie,
-                other => bail!("MEMO_TTS_ENGINE must be pocket or magpie, not {other:?}"),
-            },
-            tts_model: var("TTS_MODEL", "magpie"),
             lazy_load: parse("LAZY_LOAD", false)?,
             wyoming_host: var("WYOMING_HOST", "0.0.0.0"),
             wyoming_port: parse("WYOMING_PORT", 10300)?,

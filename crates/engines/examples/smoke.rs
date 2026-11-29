@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use memo_core::{SpeechToText, TextToSpeech};
-use memo_engines::nemo::{MagpieTts, NemoStt, Runtime};
+use memo_engines::nemo::{NemoStt, Runtime};
 use memo_engines::pocket::PocketTts;
 
 const TEXT: &str = "The kitchen lights are now on. It is twenty two degrees inside.";
@@ -28,16 +28,6 @@ fn main() -> anyhow::Result<()> {
     );
 
     let t = Instant::now();
-    let magpie = MagpieTts::new(&runtime, "magpie")?;
-    println!(
-        "magpie loaded in {:.1}s: {} voices @ {}Hz, default {:?}",
-        t.elapsed().as_secs_f32(),
-        magpie.voices().len(),
-        magpie.sample_rate(),
-        magpie.default_voice()
-    );
-
-    let t = Instant::now();
     let pocket = PocketTts::new()?;
     println!(
         "pocket loaded in {:.1}s: {} voices @ {}Hz",
@@ -46,7 +36,7 @@ fn main() -> anyhow::Result<()> {
         pocket.sample_rate()
     );
 
-    for tts in [&magpie as &dyn TextToSpeech, &pocket] {
+    for tts in [&pocket as &dyn TextToSpeech] {
         let name = tts.info().id;
         let t = Instant::now();
         let mut first = None;

@@ -18,7 +18,7 @@ sha2 = "0.10"
 tar = "0.4"
 tempfile = "3"
 ureq = "3"
-pocket-tts = { version = "0.6", optional = true }
+pocket-tts = { path = "../pocket-tts", optional = true }
 hf-hub = { version = "0.4", default-features = false, features = ["ureq"], optional = true }
 
 [dev-dependencies]

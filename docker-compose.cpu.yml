@@ -13,7 +13,6 @@ services:
       - "10300:10300"
     environment:
       MEMO_STT_DEVICE: cpu
-      MEMO_TTS_ENGINE: pocket
     volumes:
       - memo-cache:/root/.cache/memo
       - nemo-speech-cache:/root/.cache/nemo-speech

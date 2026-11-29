@@ -1,4 +1,4 @@
-//! Raw C ABI of NeMo-Speech.cpp v0.3.0 (include/nemo_speech/{asr,tts}.h).
+//! Raw C ABI of NeMo-Speech.cpp v0.3.0 (include/nemo_speech/asr.h).
 //!
 //! Struct layouts must match the pinned headers exactly: the library returns
 //! some of them by value.
@@ -13,7 +13,6 @@ use libloading::Library;
 
 pub type Status = i32;
 pub const OK: Status = 0;
-pub const CANCELLED: Status = 4;
 
 #[repr(C)]
 pub struct AsrBackend {
@@ -105,122 +104,6 @@ pub struct AsrApi {
     pub last_error: unsafe extern "C" fn() -> *const c_char,
 }
 
-#[repr(C)]
-pub struct TtsModelConfig {
-    pub size: usize,
-    pub magpie_model: *const c_char,
-    pub codec_model: *const c_char,
-    pub tokenizer_model_dir: *const c_char,
-    pub text_normalizer_model_dir: *const c_char,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct TtsRuntimeConfig {
-    pub size: usize,
-    pub speaker: i32,
-    pub threads: i32,
-    pub codec_threads: i32,
-    pub seed: i32,
-    pub steps: i32,
-    pub top_k: i32,
-    pub chunk_frames: i32,
-    pub codec_queue_depth: i32,
-    pub codec_history_frames: i32,
-    pub codec_future_frames: i32,
-    pub window_ms: i32,
-    pub temperature: f32,
-    pub override_temperature: bool,
-    pub cfg_scale: f32,
-    pub override_cfg_scale: bool,
-    pub use_cfg: bool,
-    pub use_local_transformer: bool,
-    pub use_kv_cache: bool,
-    pub use_stateful_codec: bool,
-    pub codec_cpu: bool,
-    pub flush_partial_chunk: bool,
-    pub verbose: bool,
-    pub lt_backend: i32,
-    pub sampling_backend: i32,
-    pub uma_mode: i32,
-    pub longform_mode: i32,
-    pub lt_fp32: bool,
-}
-
-#[repr(C)]
-pub struct TtsSynthesizerConfig {
-    pub size: usize,
-    pub model: *const TtsModelConfig,
-    pub runtime: *const TtsRuntimeConfig,
-    pub default_language_code: *const c_char,
-    pub default_voice_name: *const c_char,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct TtsOptions {
-    pub size: usize,
-    pub request_id: *const c_char,
-    pub language_code: *const c_char,
-    pub speaker: i32,
-    pub seed: i32,
-    pub steps: i32,
-    pub top_k: i32,
-    pub temperature: f32,
-    pub override_temperature: bool,
-    pub cfg_scale: f32,
-    pub override_cfg_scale: bool,
-    pub voice_name: *const c_char,
-    pub output_sample_rate: i32,
-}
-
-#[repr(C)]
-pub struct TtsStats {
-    pub size: usize,
-    pub sample_rate: i32,
-    pub generated_frames: i32,
-    pub chunks: i32,
-    pub e2e_chunks: i32,
-    pub samples_written: u64,
-    pub timings: [f64; 35],
-}
-
-impl TtsStats {
-    pub fn empty() -> Self {
-        Self {
-            size: std::mem::size_of::<Self>(),
-            sample_rate: 0,
-            generated_frames: 0,
-            chunks: 0,
-            e2e_chunks: 0,
-            samples_written: 0,
-            timings: [0.0; 35],
-        }
-    }
-}
-
-pub type TtsPcmCallback = unsafe extern "C" fn(*const u8, usize, *mut c_void) -> bool;
-
-pub struct TtsApi {
-    _lib: Library,
-    pub runtime_config_default: unsafe extern "C" fn() -> TtsRuntimeConfig,
-    pub options_default: unsafe extern "C" fn() -> TtsOptions,
-    pub create: unsafe extern "C" fn(*const TtsSynthesizerConfig, *mut *mut c_void) -> Status,
-    pub destroy: unsafe extern "C" fn(*mut c_void),
-    pub sample_rate: unsafe extern "C" fn(*const c_void) -> i32,
-    pub speaker_count: unsafe extern "C" fn(*const c_void) -> i32,
-    pub speaker_name: unsafe extern "C" fn(*const c_void, usize) -> *const c_char,
-    pub synthesize_text: unsafe extern "C" fn(
-        *mut c_void,
-        *const TtsOptions,
-        *const c_char,
-        TtsPcmCallback,
-        *mut c_void,
-        *mut TtsStats,
-    ) -> Status,
-    pub last_error: unsafe extern "C" fn() -> *const c_char,
-}
-
 macro_rules! symbols {
     ($lib:expr, $ty:ident { $($field:ident = $name:literal),* $(,)? }) => {{
         let lib = $lib;
@@ -263,30 +146,6 @@ impl AsrApi {
     }
 }
 
-impl TtsApi {
-    pub fn load(path: &Path) -> Result<Self> {
-        // SAFETY: loading the pinned NeMo-Speech.cpp TTS library.
-        let lib =
-            unsafe { Library::new(path) }.with_context(|| format!("loading {}", path.display()))?;
-        Ok(symbols!(lib, TtsApi {
-            runtime_config_default = "nemo_speech_tts_runtime_config_default",
-            options_default = "nemo_speech_tts_synthesis_options_default",
-            create = "nemo_speech_tts_create",
-            destroy = "nemo_speech_tts_destroy",
-            sample_rate = "nemo_speech_tts_sample_rate",
-            speaker_count = "nemo_speech_tts_speaker_count",
-            speaker_name = "nemo_speech_tts_speaker_name",
-            synthesize_text = "nemo_speech_tts_synthesize_text",
-            last_error = "nemo_speech_tts_last_error",
-        }))
-    }
-
-    pub fn check(&self, status: Status) -> Result<()> {
-        // SAFETY: last_error returns a thread-local C string or null.
-        check(status, unsafe { (self.last_error)() })
-    }
-}
-
 fn check(status: Status, message: *const c_char) -> Result<()> {
     if status == OK {
         return Ok(());
@@ -310,7 +169,7 @@ pub fn lossy(ptr: *const c_char) -> Option<String> {
 /// An opaque handle that the library documents as safe to share between threads.
 pub struct Handle(pub *mut c_void);
 
-// SAFETY: recognizers and synthesizers are documented thread-safe; streams are
+// SAFETY: recognizers are documented thread-safe; streams are
 // only ever driven by one caller at a time (enforced by &mut).
 unsafe impl Send for Handle {}
 unsafe impl Sync for Handle {}

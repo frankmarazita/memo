@@ -4,8 +4,7 @@ A self-hosted voice server. Two independent capabilities exposed over the networ
 
 - **Speech-to-text** — transcribe audio to text, including live as it's spoken (NVIDIA Nemotron
   Speech Streaming 0.6B on NeMo-Speech.cpp).
-- **Text-to-speech** — synthesize audio from text, with a choice of engine: Kyutai Pocket TTS or
-  NVIDIA MagpieTTS.
+- **Text-to-speech** — synthesize audio from text (Kyutai Pocket TTS, English model, 26 voices).
 
 STT and TTS are deliberately separate flows so each can be used on its own, and a
 higher-level voice-agent layer can be composed on top later.
@@ -62,7 +61,6 @@ Environment variables:
 | `MEMO_STT_MODEL` | `nvidia/nemotron-speech-streaming-en-0.6b` | Streaming speech-to-text model |
 | `MEMO_STT_RIGHT_CONTEXT` | `1` | Live chunk size in 80 ms frames: `0` 80 ms, `1` 160 ms, `6` 560 ms, `13` 1.12 s |
 | `MEMO_STT_MAX_SECONDS` | `300` | Longest live transcription stream |
-| `MEMO_TTS_ENGINE` | `pocket` | `pocket` (Kyutai Pocket TTS) or `magpie` (NVIDIA MagpieTTS) |
 | `MEMO_LAZY_LOAD` | `false` | Load models on first request instead of in the background at startup |
 
 `/health` reports whether each model has loaded. Logging follows `RUST_LOG` (default `info`).

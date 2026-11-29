@@ -4,9 +4,9 @@ use std::io::IsTerminal;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use config::{Config, TtsEngine};
+use config::Config;
 use memo_core::{Engines, Lazy, SpeechToText, TextToSpeech};
-use memo_engines::nemo::{MagpieTts, NemoStt, Runtime};
+use memo_engines::nemo::{NemoStt, Runtime};
 use memo_engines::pocket::PocketTts;
 use memo_http::AppState;
 use tokio::net::TcpListener;
@@ -102,16 +102,7 @@ fn engines(config: &Config) -> Engines {
         Ok(Arc::new(stt) as Arc<dyn SpeechToText>)
     });
 
-    let tts = match config.tts_engine {
-        TtsEngine::Pocket => Lazy::new(|| Ok(Arc::new(PocketTts::new()?) as Arc<dyn TextToSpeech>)),
-        TtsEngine::Magpie => {
-            let model = config.tts_model.clone();
-            Lazy::new(move || {
-                let runtime = runtime.get()?;
-                Ok(Arc::new(MagpieTts::new(&runtime, &model)?) as Arc<dyn TextToSpeech>)
-            })
-        }
-    };
+    let tts = Lazy::new(|| Ok(Arc::new(PocketTts::new()?) as Arc<dyn TextToSpeech>));
     Engines { stt, tts }
 }
 

@@ -6,7 +6,6 @@ services:
       - "10300:10300"
     environment:
       MEMO_STT_DEVICE: gpu
-      MEMO_TTS_ENGINE: pocket
     volumes:
       # The speech engine runtime and every model download on first start.
       - memo-cache:/root/.cache/memo
