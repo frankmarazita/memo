@@ -33,6 +33,9 @@ async fn main() -> anyhow::Result<()> {
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
         .init();
 
+    // wss:// needs a TLS crypto provider; pick ring explicitly.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
     let base = std::env::var("MEMO_URL").unwrap_or_else(|_| "http://localhost:8000".into());
     let hotkey: u16 = std::env::var("MEMO_HOTKEY")
         .ok()
@@ -42,6 +45,10 @@ async fn main() -> anyhow::Result<()> {
         "{}/stt/live",
         base.trim_end_matches('/').replacen("http", "ws", 1)
     );
+    if std::env::args().any(|a| a == "--check") {
+        return session::check(&url).await;
+    }
+
     let ctx = Arc::new(Shared {
         url: url.clone(),
         typer: Arc::new(Mutex::new(output::Typer::new())),
