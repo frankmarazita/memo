@@ -52,7 +52,10 @@ pub struct PocketTts {
 }
 
 impl PocketTts {
-    pub fn new() -> Result<Self> {
+    /// `quantize` runs the transformer with 8-bit weights: about a third faster with
+    /// no audible difference. It only applies when the build has the SIMD kernels
+    /// for it (AVX2 or NEON); without them 8-bit would be slower, so f32 is kept.
+    pub fn new(quantize: bool) -> Result<Self> {
         let api = Api::new()?;
         let model_repo = api.repo(Repo::with_revision(
             REPO.into(),
@@ -74,7 +77,10 @@ impl PocketTts {
                 .get("languages/english/tokenizer.model")
                 .context("downloading Pocket TTS tokenizer")?,
         )?;
-        let model = TTSModel::load_from_bytes(CONFIG.as_bytes(), &weights, &tokenizer)?;
+        let mut model = TTSModel::load_from_bytes(CONFIG.as_bytes(), &weights, &tokenizer)?;
+        if quantize && cfg!(any(target_feature = "avx2", target_feature = "neon")) {
+            model.quantize()?;
+        }
         Ok(Self {
             model,
             voice_repo,

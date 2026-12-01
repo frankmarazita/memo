@@ -9,7 +9,7 @@ mkdir -p ~/.local/bin ~/.config/systemd/user ~/.config/memo
 if [ -x ./memo-dictate ]; then
   install -m 755 memo-dictate ~/.local/bin/memo-dictate
 else
-  cargo install --quiet --locked --path . --root ~/.local
+  RUSTFLAGS="" cargo install --quiet --locked --path . --root ~/.local
 fi
 install -m 644 memo-dictate.service ~/.config/systemd/user/memo-dictate.service
 if [ ! -f ~/.config/memo/dictate.env ]; then

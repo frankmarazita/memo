@@ -1,0 +1,4 @@
+# memo requires AVX2/FMA on x86 (the speech engine does); compiling them in lets
+# Candle use its SIMD kernels, which 8-bit text-to-speech depends on.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-feature=+avx2,+fma"]

@@ -1,11 +1,12 @@
 use crate::ModelState;
+use crate::modules::proj::Proj;
 use crate::modules::rope::RotaryEmbedding;
 use crate::voice_state::{
     ATTN_K_BUF_KEY, ATTN_LEN_KEY, ATTN_POS_KEY, ATTN_V_BUF_KEY, AttentionCursor,
     read_attention_cursor, write_attention_cursor,
 };
 use candle_core::{DType, Result, Tensor};
-use candle_nn::{Linear, Module, VarBuilder};
+use candle_nn::{Module, VarBuilder};
 use std::collections::HashMap;
 
 fn ring_chunks(buf: &Tensor, head: usize, len: usize) -> Result<Vec<Tensor>> {
@@ -35,13 +36,19 @@ pub struct StreamingMultiheadAttention {
     embed_dim: usize,
     num_heads: usize,
     rope: RotaryEmbedding,
-    in_proj: Linear,
-    out_proj: Linear,
+    in_proj: Proj,
+    out_proj: Proj,
     context: Option<usize>,
     name: String,
 }
 
 impl StreamingMultiheadAttention {
+    /// Switch the input and output projections to 8-bit weights.
+    pub fn quantize(&mut self) -> Result<()> {
+        self.in_proj.quantize()?;
+        self.out_proj.quantize()
+    }
+
     pub fn new(
         embed_dim: usize,
         num_heads: usize,
@@ -63,8 +70,8 @@ impl StreamingMultiheadAttention {
             embed_dim,
             num_heads,
             rope,
-            in_proj,
-            out_proj,
+            in_proj: in_proj.into(),
+            out_proj: out_proj.into(),
             context,
             name: name.to_string(),
         })

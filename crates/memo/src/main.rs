@@ -27,6 +27,7 @@ const HELP: &str = concat!(
     "  MEMO_STT_RIGHT_CONTEXT                live chunk size in 80 ms frames (1 = 160 ms)\n",
     "  MEMO_STT_MAX_SECONDS                  longest live stream (300)\n",
     "  MEMO_STT_RUNTIME_DIR                  speech engine download dir (~/.cache/memo)\n",
+    "  MEMO_TTS_QUANTIZE                     8-bit text-to-speech weights, faster (true)\n",
     "  MEMO_LAZY_LOAD                        load models on first request (false)\n",
     "  RUST_LOG                              log filter (info)\n",
 );
@@ -44,6 +45,13 @@ async fn main() -> Result<()> {
             return Ok(());
         }
         Some(other) => anyhow::bail!("unknown argument {other:?}; see memo --help"),
+    }
+    #[cfg(target_arch = "x86_64")]
+    if !has_avx2_fma() {
+        anyhow::bail!(
+            "this CPU lacks AVX2/FMA, which memo needs \
+             (on a virtual machine, expose the host CPU, e.g. CPU type `host`)"
+        );
     }
 
     tracing_subscriber::fmt()
@@ -133,7 +141,8 @@ fn engines(config: &Config) -> Engines {
         Ok(Arc::new(stt) as Arc<dyn SpeechToText>)
     });
 
-    let tts = Lazy::new(|| Ok(Arc::new(PocketTts::new()?) as Arc<dyn TextToSpeech>));
+    let quantize = config.tts_quantize;
+    let tts = Lazy::new(move || Ok(Arc::new(PocketTts::new(quantize)?) as Arc<dyn TextToSpeech>));
     Engines { stt, tts }
 }
 
@@ -149,6 +158,19 @@ fn warm_up(engines: &Engines) {
             Err(e) => tracing::error!("{name} warmup failed; will retry on first request: {e:#}"),
         }
     }
+}
+
+/// Asks CPUID directly: `is_x86_feature_detected!` is always true in builds that
+/// enable AVX2, which is exactly when an unsupported CPU would crash instead.
+#[cfg(target_arch = "x86_64")]
+fn has_avx2_fma() -> bool {
+    use std::arch::x86_64::{__cpuid, __cpuid_count};
+    if __cpuid(0).eax < 7 {
+        return false;
+    }
+    let fma = __cpuid(1).ecx & (1 << 12) != 0;
+    let avx2 = __cpuid_count(7, 0).ebx & (1 << 5) != 0;
+    fma && avx2
 }
 
 async fn shutdown_signal() {

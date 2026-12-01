@@ -28,7 +28,7 @@ fn main() -> anyhow::Result<()> {
     );
 
     let t = Instant::now();
-    let pocket = PocketTts::new()?;
+    let pocket = PocketTts::new(true)?;
     println!(
         "pocket loaded in {:.1}s: {} voices @ {}Hz",
         t.elapsed().as_secs_f32(),

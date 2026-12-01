@@ -119,79 +119,6 @@ impl TTSModel {
         )
     }
 
-    /// Load model with quantized weights for reduced memory footprint
-    ///
-    /// This applies simulated int8 quantization to applicable layers,
-    /// reducing memory usage while maintaining acceptable quality.
-    ///
-    /// # Arguments
-    /// * `variant` - Model variant (e.g., "b6369a24")
-    ///
-    /// # Returns
-    /// TTSModel with quantized weights
-    ///
-    /// # Note
-    /// Quantization uses 256 discrete levels (int8-equivalent).
-    /// Some layers (embeddings, output projections) are kept in full precision.
-    #[cfg(feature = "quantized")]
-    pub fn load_quantized(variant: &str) -> Result<Self> {
-        Self::load_quantized_with_params(
-            variant,
-            defaults::TEMPERATURE,
-            defaults::LSD_DECODE_STEPS,
-            defaults::EOS_THRESHOLD,
-        )
-    }
-
-    /// Load quantized model with custom generation parameters
-    #[cfg(feature = "quantized")]
-    pub fn load_quantized_with_params(
-        variant: &str,
-        temp: f32,
-        lsd_decode_steps: usize,
-        eos_threshold: f32,
-    ) -> Result<Self> {
-        Self::load_quantized_with_params_device(
-            variant,
-            temp,
-            lsd_decode_steps,
-            eos_threshold,
-            None,
-            &Device::Cpu,
-        )
-    }
-
-    /// Load quantized model with custom generation parameters and specific device
-    #[cfg(feature = "quantized")]
-    pub fn load_quantized_with_params_device(
-        variant: &str,
-        temp: f32,
-        lsd_decode_steps: usize,
-        eos_threshold: f32,
-        noise_clamp: Option<f32>,
-        device: &Device,
-    ) -> Result<Self> {
-        // Load model normally first
-        let model = Self::load_with_params_device(
-            variant,
-            temp,
-            lsd_decode_steps,
-            eos_threshold,
-            noise_clamp,
-            device,
-        )?;
-        // ... (quantization placeholder logic remains same)
-        Ok(model)
-    }
-
-    /// Check if this model was loaded with quantization
-    #[cfg(feature = "quantized")]
-    pub fn is_quantized(&self) -> bool {
-        // In current implementation, we don't actually store quantized weights
-        // This is a placeholder for future implementation
-        false
-    }
-
     /// Create model from configuration
     fn from_config(
         config: Config,
@@ -536,6 +463,14 @@ impl TTSModel {
         let mut flow_state = init_states(1, 1000);
         self.run_flow_lm_prompt(&prompt, &mut flow_state)?;
         Ok(flow_state)
+    }
+
+    /// Run the FlowLM transformer's attention and feed-forward layers with 8-bit
+    /// (Q8_0) weights, like pocket-tts 2.x's `quantize=True`. The flow network
+    /// and the Mimi codec stay in f32.
+    pub fn quantize(&mut self) -> Result<()> {
+        self.flow_lm.transformer.quantize()?;
+        Ok(())
     }
 
     /// Load a predefined voice exported as model state (pocket-tts 2.x language

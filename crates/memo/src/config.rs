@@ -14,6 +14,7 @@ pub struct Config {
     pub stt_right_context: i32,
     pub stt_languages: Vec<String>,
     pub stt_max_seconds: f32,
+    pub tts_quantize: bool,
     pub runtime_dir: PathBuf,
     pub lazy_load: bool,
     pub wyoming_host: String,
@@ -39,6 +40,7 @@ impl Config {
                 .map(|s| s.trim().to_owned())
                 .collect(),
             stt_max_seconds: parse("STT_MAX_SECONDS", 300.0)?,
+            tts_quantize: parse("TTS_QUANTIZE", true)?,
             runtime_dir: env::var_os("MEMO_STT_RUNTIME_DIR")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home.join(".cache/memo")),

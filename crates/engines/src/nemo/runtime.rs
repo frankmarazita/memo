@@ -108,15 +108,6 @@ impl Runtime {
 }
 
 fn flavour(want_gpu: bool) -> Result<&'static str> {
-    // The prebuilt x86 runtime uses AVX2/FMA and would crash with "illegal instruction".
-    #[cfg(target_arch = "x86_64")]
-    if !(std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma"))
-    {
-        bail!(
-            "this CPU lacks AVX2/FMA, which the speech-to-text engine needs \
-             (on a virtual machine, expose the host CPU, e.g. CPU type `host`)"
-        );
-    }
     Ok(match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", "aarch64") if want_gpu => "macos-aarch64-metal",
         ("macos", "aarch64") => "macos-aarch64-cpu",

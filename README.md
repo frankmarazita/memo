@@ -120,6 +120,7 @@ Environment variables (`memo --help` lists them too):
 | `MEMO_STT_RIGHT_CONTEXT` | `1` | Live chunk size in 80 ms frames: `0` 80 ms, `1` 160 ms, `6` 560 ms, `13` 1.12 s |
 | `MEMO_STT_MAX_SECONDS` | `300` | Longest live transcription stream |
 | `MEMO_STT_RUNTIME_DIR` | `~/.cache/memo` | Where the speech engine is downloaded |
+| `MEMO_TTS_QUANTIZE` | `true` | Run text-to-speech with 8-bit weights: about a third faster, with no audible difference |
 | `MEMO_LAZY_LOAD` | `false` | Load models on first request instead of in the background at startup |
 | `RUST_LOG` | `info` | Log filter |
 

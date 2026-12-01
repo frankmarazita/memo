@@ -9,7 +9,6 @@ license = "MIT OR Apache-2.0"
 
 [features]
 metal = ["candle-core/metal", "candle-nn/metal"]
-quantized = []
 
 [dependencies]
 anyhow = "1.0"

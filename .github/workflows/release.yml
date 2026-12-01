@@ -17,7 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p memo -p memo-dictate
+      - run: cargo build --release --locked -p memo
+      # memo-dictate doesn't need the AVX2 that .cargo/config.toml enables.
+      - run: cargo build --release --locked -p memo-dictate
+        env:
+          RUSTFLAGS: ""
       - name: Package
         run: |
           dir="memo-x86_64-linux"

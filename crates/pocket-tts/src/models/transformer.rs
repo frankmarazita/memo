@@ -1,6 +1,7 @@
 use crate::ModelState;
 use crate::modules::attention::StreamingMultiheadAttention;
 use crate::modules::mlp::{LayerNorm, LayerScale};
+use crate::modules::proj::Proj;
 use crate::modules::rope::RotaryEmbedding;
 use crate::voice_state::get_attention_cursor;
 use candle_core::{Result, Tensor};
@@ -11,13 +12,20 @@ pub struct StreamingTransformerLayer {
     self_attn: StreamingMultiheadAttention,
     norm1: LayerNorm,
     norm2: LayerNorm,
-    linear1: Linear,
-    linear2: Linear,
+    linear1: Proj,
+    linear2: Proj,
     layer_scale_1: Option<LayerScale>,
     layer_scale_2: Option<LayerScale>,
 }
 
 impl StreamingTransformerLayer {
+    /// Switch attention and feed-forward weights to 8-bit.
+    pub fn quantize(&mut self) -> Result<()> {
+        self.self_attn.quantize()?;
+        self.linear1.quantize()?;
+        self.linear2.quantize()
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         d_model: usize,
@@ -56,8 +64,8 @@ impl StreamingTransformerLayer {
             self_attn,
             norm1,
             norm2,
-            linear1,
-            linear2,
+            linear1: linear1.into(),
+            linear2: linear2.into(),
             layer_scale_1,
             layer_scale_2,
         })
@@ -98,6 +106,13 @@ pub struct StreamingTransformer {
 }
 
 impl StreamingTransformer {
+    /// Switch every layer's attention and feed-forward weights to 8-bit.
+    pub fn quantize(&mut self) -> Result<()> {
+        self.layers
+            .iter_mut()
+            .try_for_each(StreamingTransformerLayer::quantize)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         d_model: usize,
