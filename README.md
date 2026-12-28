@@ -145,6 +145,10 @@ This installs a systemd user service. Settings live in `~/.config/memo/dictate.e
 `MEMO_HOTKEY` as an evdev key code; default `97`, Right Ctrl). `memo-dictate --check` confirms it can
 reach the server.
 
+If you use [keyd](https://github.com/rvaiya/keyd), it sends Left Ctrl for both Ctrl keys by default, so
+the hotkey never fires. Add `rightcontrol = rightcontrol` under `[main]` in your keyd config, then run
+`sudo keyd reload`.
+
 ## Development
 
 ```sh
